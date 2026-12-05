@@ -17,6 +17,17 @@ internal static class WhatsNew
     /// <summary>Neueste zuerst. Kurz halten: das, was man sonst nicht entdeckt.</summary>
     private static readonly Note[] Notes =
     {
+        new("1.6.5",
+            new[]
+            {
+                "Startmenü › „An Taskleiste anheften“ heftet jetzt auch im Dock an – und „Von Taskleiste lösen“ löst es dort wieder.",
+                "Namen wie in der Windows-Taskleiste: Angeheftete Programme heißen beim Drüberfahren „Explorer“ oder „Google Chrome“ statt „explorer.exe“ oder „chrome.exe“.",
+            },
+            new[]
+            {
+                "Start › “Pin to taskbar” now also pins to the dock – and “Unpin from taskbar” unpins it there again.",
+                "Names like in the Windows taskbar: pinned apps show “File Explorer” or “Google Chrome” on hover instead of “explorer.exe” or “chrome.exe”.",
+            }),
         new("1.6.4",
             new[]
             {

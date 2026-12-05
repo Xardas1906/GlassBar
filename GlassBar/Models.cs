@@ -149,7 +149,40 @@ public class AppButton : INotifyPropertyChanged
 
     public string Title =>
         PackagedApps.Find(PackagedAumid)?.DisplayName
-        ?? Pin?.Item.DisplayName ?? Windows.FirstOrDefault()?.WinFileDescription ?? Windows.FirstOrDefault()?.Title ?? "";
+        ?? PinTitle
+        ?? (ProgramOf(Windows.FirstOrDefault(w => !w.IsUWP)) is { Length: > 0 } exe ? ExeTitle(exe) : null)
+        ?? Windows.FirstOrDefault()?.WinFileDescription ?? Windows.FirstOrDefault()?.Title ?? "";
+
+    /// <summary>Name eines angehefteten Elements: bei Programmdateien wie in der Windows-Taskleiste, sonst der Anzeigename.</summary>
+    private string? PinTitle =>
+        Pin == null ? null
+        : Pin.Aumid == null && Pin.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? ExeTitle(Pin.Path)
+        : Pin.Item.DisplayName;
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> ExeTitles = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Name eines Programms wie in der Windows-Taskleiste (statt „explorer.exe“): der Explorer heißt wie unter
+    /// „Alle Apps“, andere Programme nach ihrer Dateibeschreibung (z. B. „Google Chrome“), sonst der Dateiname ohne .exe.
+    /// </summary>
+    internal static string ExeTitle(string exe) => ExeTitles.GetOrAdd(exe, static e =>
+    {
+        try
+        {
+            string windir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if (string.Equals(e, System.IO.Path.Combine(windir, "explorer.exe"), StringComparison.OrdinalIgnoreCase)
+                && new ShellItem(@"shell:AppsFolder\Microsoft.Windows.Explorer").DisplayName is { Length: > 0 } explorer
+                && !explorer.Contains('\\'))
+                return explorer;
+        }
+        catch { }
+        try
+        {
+            if (System.Diagnostics.FileVersionInfo.GetVersionInfo(e).FileDescription?.Trim() is { Length: > 0 } d) return d;
+        }
+        catch { }
+        return System.IO.Path.GetFileNameWithoutExtension(e);
+    });
 
     public string? ExecutablePath =>
         Pin?.Target is { } t && t.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !PackagedApps.IsShellPath(t) ? t
@@ -431,6 +464,13 @@ public class TaskbarModel
         if (Pins.Any(p => p.Key == item.Key)) return; // gleiche App schon angeheftet
         if (index < 0 || index > Pins.Count) Pins.Add(item); else Pins.Insert(index, item);
         Save();
+    }
+
+    /// <summary>Angeheftete Kopie einer Verknüpfung (gleicher Dateiname im Pinned-Ordner) lösen, falls vorhanden.</summary>
+    public void UnpinCopyOf(string lnkFileName)
+    {
+        string copy = System.IO.Path.Combine(PinnedFolder, lnkFileName);
+        if (Pins.FirstOrDefault(p => string.Equals(p.Path, copy, StringComparison.OrdinalIgnoreCase)) is { } pin) Unpin(pin);
     }
 
     public void Unpin(PinnedItem item)

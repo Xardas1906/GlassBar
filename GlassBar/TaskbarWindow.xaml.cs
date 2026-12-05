@@ -119,6 +119,12 @@ public partial class TaskbarWindow : Window
         Model = new TaskbarModel(shell) { ScreenFilter = AppScreenFilter };
         if (IsPrimary) StartTrace.Mark("Programmliste");
         Closed += (_, _) => Model.Detach();
+        if (IsPrimary)
+        {
+            // Über das Windows-Startmenü angeheftet / gelöst -> auch im Dock (die anderen Docks übernehmen es)
+            WindowsPins.Start(Model);
+            Closed += (_, _) => WindowsPins.Stop();
+        }
         AppList.ItemsSource = Model.Buttons;
 
         DesktopButton.DataContext = new ShellItem(FolderFlyout.UserDesktop);

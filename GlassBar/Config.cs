@@ -28,6 +28,11 @@ public class Config
     public string? LastSeenVersion { get; set; }
     /// <summary>Windows-Auswahl „immer in der Taskleiste“ wurde einmal übernommen (siehe TrayRescue).</summary>
     public bool TrayPromotedImported { get; set; }
+    /// <summary>
+    /// Verknüpfungen im Windows-Ordner der Taskleisten-Pins, die GlassBar schon kennt (siehe WindowsPins). Nur neue
+    /// werden ins Dock übernommen – was man im Dock gelöst hat, kommt so nicht zurück. null = noch nie angesehen.
+    /// </summary>
+    public List<string>? WindowsPinsSeen { get; set; }
 
     /// <summary>Gruppen je Ordner ("&lt;desktop&gt;" oder Ordnerpfad).</summary>
     public Dictionary<string, List<FolderGroup>> FolderGroups { get; set; } = new();
@@ -203,7 +208,7 @@ public class Config
     {
         var d = new Config();
         foreach (var p in typeof(Config).GetProperties())
-            if (p.CanWrite && !Attribute.IsDefined(p, typeof(System.Text.Json.Serialization.JsonIgnoreAttribute)) && p.Name is not (nameof(Pinned) or nameof(PinnedTrayIcons) or nameof(TrayPromotedImported) or nameof(TaskbarStateBeforeGlassBar) or nameof(TaskbarAutoHideAsked) or nameof(LastSeenVersion) or nameof(MotionMigrated) or nameof(FolderGroups) or nameof(CollapsedRest) or nameof(WallpaperTasks) or nameof(WeatherCity)))
+            if (p.CanWrite && !Attribute.IsDefined(p, typeof(System.Text.Json.Serialization.JsonIgnoreAttribute)) && p.Name is not (nameof(Pinned) or nameof(PinnedTrayIcons) or nameof(TrayPromotedImported) or nameof(WindowsPinsSeen) or nameof(TaskbarStateBeforeGlassBar) or nameof(TaskbarAutoHideAsked) or nameof(LastSeenVersion) or nameof(MotionMigrated) or nameof(FolderGroups) or nameof(CollapsedRest) or nameof(WallpaperTasks) or nameof(WeatherCity)))
                 p.SetValue(this, p.GetValue(d));
         Normalize();
     }
