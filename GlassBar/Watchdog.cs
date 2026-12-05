@@ -85,6 +85,7 @@ internal static class Watchdog
         try { code = parent.ExitCode; } catch { code = -1; }
         Log.Info($"GlassBar wurde unerwartet beendet (Exit-Code 0x{code:X}). Der Wächter holt die Windows-Taskleiste zurück.");
         RestoreTaskbar(state);
+        TaskbarListFix.Restore(); // ITaskbarList wieder an den Explorer (sonst bekommen Programme E_NOTIMPL)
 
         // Nur nach einem echten Absturz neu starten. Im Task-Manager oder mit taskkill beendet (Exit-Code 1 oder -1)
         // war Absicht: dann nur die Taskleiste zurückgeben.

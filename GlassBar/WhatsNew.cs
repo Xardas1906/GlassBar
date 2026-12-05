@@ -17,6 +17,15 @@ internal static class WhatsNew
     /// <summary>Neueste zuerst. Kurz halten: das, was man sonst nicht entdeckt.</summary>
     private static readonly Note[] Notes =
     {
+        new("1.6.4",
+            new[]
+            {
+                "Keine Abstürze anderer Programme mehr beim Fortschrittsbalken (z. B. NVIDIA Profile Inspector): Die Windows-Schnittstelle dafür ist jetzt immer erreichbar, solange GlassBar läuft, und geht beim Beenden an Windows zurück.",
+            },
+            new[]
+            {
+                "No more crashes of other apps when they use the taskbar progress bar (e.g. NVIDIA Profile Inspector): the Windows interface for it is now always reachable while GlassBar runs, and is handed back to Windows on exit.",
+            }),
         new("1.6.3",
             new[]
             {

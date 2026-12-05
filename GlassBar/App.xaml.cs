@@ -148,6 +148,7 @@ public partial class App : Application
 
         Updater.StartBackgroundCheck();
         TrayRescue.Start(_shell); // Symbole von Programmen nachholen, die vor GlassBar gestartet sind
+        TaskbarListFix.Start();   // ITaskbarList auch über das Explorer-Fenster erreichbar halten (sonst Abstürze anderer Programme)
         StartTrace.Mark("Ende OnStartup");
         if (askAutoHide) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, AskAboutAutoHide);
         Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => { if (!_cleanedUp) WhatsNew.ShowIfUpdated(configExisted); });
@@ -280,6 +281,7 @@ public partial class App : Application
             {
                 _shell.ExplorerHelper.HideExplorerTaskbar = false;
                 _shell.Dispose();
+                TaskbarListFix.Restore();
                 // ManagedShell stellt den Zustand her, den es beim Start vorfand – nach einem früheren Absturz falsch.
                 // Darum den gespeicherten ursprünglichen Zustand setzen und die Merkung löschen (sauber zurückgegeben).
                 if (_taskbarState is int original)
