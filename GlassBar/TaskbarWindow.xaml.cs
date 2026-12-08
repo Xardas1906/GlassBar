@@ -1598,6 +1598,11 @@ public partial class TaskbarWindow : Window
             _trayDragStart = e.GetPosition((IInputElement)s);
             _trayDragIcon = dragIcon;
         }
+        // Chromium-Programme (Chrome, Claude, 1Password …) öffnen ihr Menü schon beim Drücken: Fenster der
+        // ausgeblendeten Symbole jetzt schon offen halten, sonst schließt es sich, wenn das Menü den Fokus nimmt
+        if (e.ChangedButton == MouseButton.Right && _flyout is TrayFlyout tf && Window.GetWindow((DependencyObject)s) == tf
+            && Ctx<NotifyIcon>(s) is { } menuIcon)
+            HoldTrayFlyoutDuringMenu(tf, menuIcon.HWnd);
         Ctx<NotifyIcon>(s)?.IconMouseDown(e.ChangedButton, Native.CursorParam(), (int)Native.GetDoubleClickTime());
     }
 

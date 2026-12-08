@@ -17,6 +17,15 @@ internal static class WhatsNew
     /// <summary>Neueste zuerst. Kurz halten: das, was man sonst nicht entdeckt.</summary>
     private static readonly Note[] Notes =
     {
+        new("1.6.6",
+            new[]
+            {
+                "Ausgeblendete Symbole: Rechtsklick auf Chrome, Claude, 1Password und andere Chromium-Programme lässt das Fenster jetzt offen, solange ihr Menü offen ist.",
+            },
+            new[]
+            {
+                "Hidden icons: right-clicking Chrome, Claude, 1Password and other Chromium apps now keeps the window open while their menu is open.",
+            }),
         new("1.6.5",
             new[]
             {
