@@ -17,6 +17,19 @@ internal static class WhatsNew
     /// <summary>Neueste zuerst. Kurz halten: das, was man sonst nicht entdeckt.</summary>
     private static readonly Note[] Notes =
     {
+        new("1.6.7",
+            new[]
+            {
+                "NVIDIA-Symbol: Unter Dock-Inhalt › Infobereich holt ein neuer Schalter das Symbol „NVIDIA Einstellungen“ zu GlassBar (einmalige Einrichtung mit Administratorrechten).",
+                "Fehlende Symbole von Diensten (z. B. NVIDIA) werden jetzt erkannt und nachgeholt, wo das Programm es zulässt.",
+                "System › „Mit hoher Priorität starten“: GlassBar bekommt nach dem Hochfahren in den ersten zwei Minuten Vorrang.",
+            },
+            new[]
+            {
+                "NVIDIA icon: a new switch under Dock items › Notification area brings the “NVIDIA Settings” icon to GlassBar (one-time setup with administrator rights).",
+                "Missing icons of services (e.g. NVIDIA) are now detected and fetched again where the app allows it.",
+                "System › “Start with high priority”: GlassBar gets priority for the first two minutes after startup.",
+            }),
         new("1.6.6",
             new[]
             {

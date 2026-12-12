@@ -102,6 +102,29 @@ public partial class App : Application
         Config = Config.Load();
         L.Init(Config.Language);
         StartTrace.Mark("Einstellungen");
+        // „Mit hoher Priorität starten“: in der Startphase (nach dem Hochfahren drängeln sich viele Programme)
+        // hohe Priorität, nach zwei Minuten zurück auf „höher als normal“
+        if (Config.FastStart)
+        {
+            try
+            {
+                using var self = System.Diagnostics.Process.GetCurrentProcess();
+                self.PriorityClass = System.Diagnostics.ProcessPriorityClass.High;
+            }
+            catch { }
+            var back = new DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
+            back.Tick += (_, _) =>
+            {
+                back.Stop();
+                try
+                {
+                    using var self = System.Diagnostics.Process.GetCurrentProcess();
+                    self.PriorityClass = System.Diagnostics.ProcessPriorityClass.AboveNormal;
+                }
+                catch { }
+            };
+            back.Start();
+        }
         Theme.Apply(); // helles oder dunkles Design (auch für die Win32-Menüs)
         PackagedApps.MigrateConfig(Config); // vor dem ersten Dock: alte Pins von Store-Apps umstellen
         NativeStill.WallpaperRotation.MigrateMotion(Config); // altes Still-Tempo in das Tempo je Effekt übernehmen

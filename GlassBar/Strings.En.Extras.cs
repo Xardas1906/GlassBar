@@ -99,6 +99,12 @@ public static partial class Strings
         ["Uhr und Pillen anordnen"] = "Arrange clock and pills",
         ["Timing für dieses Lied"] = "Timing for this song",
         ["Zurücksetzen"] = "Reset",
+        ["Mit hoher Priorität starten"] = "Start with high priority",
+        ["Nach dem Hochfahren drängeln sich viele Programme – GlassBar bekommt in den ersten zwei Minuten Vorrang. Ggf. fragt Windows einmal nach Administratorrechten."] =
+            "Right after startup many apps compete – GlassBar gets priority for the first two minutes. Windows may ask for administrator rights once.",
+        ["Symbol „NVIDIA Einstellungen“ in den Infobereich holen"] = "Bring the “NVIDIA Settings” icon into the notification area",
+        ["Der NVIDIA-Anzeigedienst meldet sein Symbol nur beim eigenen Start an – vor GlassBar. GlassBar startet ihn dann einmal neu. Zum Einrichten fragt Windows einmal nach Administratorrechten."] =
+            "The NVIDIA display service registers its icon only when it starts – before GlassBar. GlassBar then restarts it once. Windows asks for administrator rights once to set this up.",
         ["Gerade: {0}. Wird je Lied gemerkt."] = "Now: {0}. Remembered per song.",
         ["Spielt gerade ein Lied mit getaktetem Liedtext, lässt er sich hier früher oder später stellen."] =
             "While a song with synced lyrics is playing, you can shift them earlier or later here.",

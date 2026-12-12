@@ -55,6 +55,13 @@ public partial class SettingsWindow : Window
         BuildStillNav();
         DataContext = App.Config;
         AutostartBox.IsChecked = Native.Autostart;
+        FastStartBox.IsChecked = App.Config.FastStart;
+        FastStartBox.IsEnabled = AutostartBox.IsChecked == true;
+        if (NvidiaTray.ServiceExists())
+        {
+            NvidiaTrayRow.Visibility = Visibility.Visible;
+            NvidiaTrayBox.IsChecked = App.Config.NvidiaTrayFix;
+        }
         BuildInlineStillRows();
         RefreshEffectTuning();
         BuildFieldPreviews();
@@ -887,6 +894,41 @@ public partial class SettingsWindow : Window
     {
         Native.Autostart = AutostartBox.IsChecked == true;
         AutostartBox.IsChecked = Native.Autostart; // Rückfrage abgelehnt? Dann den echten Stand zeigen
+        FastStartBox.IsEnabled = AutostartBox.IsChecked == true;
+    }
+
+    /// <summary>Hohe Priorität beim Start: Einstellung merken und die Autostart-Aufgabe mit neuer Priorität anlegen.</summary>
+    private async void FastStart_Click(object sender, RoutedEventArgs e)
+    {
+        bool want = FastStartBox.IsChecked == true;
+        bool before = App.Config.FastStart;
+        App.Config.FastStart = want;
+        FastStartBox.IsEnabled = false;
+        try
+        {
+            bool ok = await Task.Run(Native.UpdateAutostartPriority);
+            if (!ok) App.Config.FastStart = before; // Rückfrage abgelehnt: alles bleibt, wie es war
+            App.Config.Save();
+            FastStartBox.IsChecked = App.Config.FastStart;
+        }
+        finally { FastStartBox.IsEnabled = AutostartBox.IsChecked == true; }
+    }
+
+    /// <summary>NVIDIA-Symbol holen: Aufgabe einrichten bzw. entfernen (je eine Windows-Abfrage).</summary>
+    private async void NvidiaTray_Click(object sender, RoutedEventArgs e)
+    {
+        bool want = NvidiaTrayBox.IsChecked == true;
+        NvidiaTrayBox.IsEnabled = false;
+        try
+        {
+            bool installed = await Task.Run(() => want ? NvidiaTray.Install() : !NvidiaTray.Uninstall());
+            App.Config.NvidiaTrayFix = installed;
+            App.Config.Save();
+            NvidiaTrayBox.IsChecked = installed; // Abfrage abgelehnt? Dann den echten Stand zeigen
+            // Gleich jetzt holen, wenn das Symbol fehlt (sonst erst beim nächsten Start)
+            if (installed && want) _ = Task.Run(NvidiaTray.Run);
+        }
+        finally { NvidiaTrayBox.IsEnabled = true; }
     }
 
     private void Reset_Click(object sender, RoutedEventArgs e)

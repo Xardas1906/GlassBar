@@ -661,6 +661,17 @@
                             <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding ShowTray}"/>
                             <TextBlock Text="Infobereich (Symbole neben der Uhr)" Style="{StaticResource Label}"/>
                         </DockPanel>
+                        <!-- nur mit NVIDIA-Grafiktreiber sichtbar (siehe NvidiaTray) -->
+                        <StackPanel x:Name="NvidiaTrayRow" Visibility="Collapsed">
+                            <Border Style="{StaticResource RowLine}"/>
+                            <DockPanel Style="{StaticResource Row}" IsEnabled="{Binding ShowTray}">
+                                <CheckBox x:Name="NvidiaTrayBox" Style="{StaticResource Toggle}" Click="NvidiaTray_Click"/>
+                                <TextBlock Style="{StaticResource Label}">
+                                    Symbol „NVIDIA Einstellungen“ in den Infobereich holen
+                                    <LineBreak/><Run Text="Der NVIDIA-Anzeigedienst meldet sein Symbol nur beim eigenen Start an – vor GlassBar. GlassBar startet ihn dann einmal neu. Zum Einrichten fragt Windows einmal nach Administratorrechten." Foreground="{StaticResource Sub}" FontSize="12"/>
+                                </TextBlock>
+                            </DockPanel>
+                        </StackPanel>
                         <Border Style="{StaticResource RowLine}"/>
                         <DockPanel Style="{StaticResource Row}">
                             <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding ShowQuickSettings}"/>
@@ -1136,6 +1147,14 @@
                         <DockPanel Style="{StaticResource Row}">
                             <CheckBox x:Name="AutostartBox" Style="{StaticResource Toggle}" Click="Autostart_Click"/>
                             <TextBlock Text="Mit Windows starten" Style="{StaticResource Label}"/>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}">
+                            <CheckBox x:Name="FastStartBox" Style="{StaticResource Toggle}" Click="FastStart_Click"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                Mit hoher Priorität starten
+                                <LineBreak/><Run Text="Nach dem Hochfahren drängeln sich viele Programme – GlassBar bekommt in den ersten zwei Minuten Vorrang. Ggf. fragt Windows einmal nach Administratorrechten." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
                         </DockPanel>
                         <Border Style="{StaticResource RowLine}"/>
                         <StackPanel Margin="0,12,0,6">

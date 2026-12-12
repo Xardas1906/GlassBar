@@ -302,6 +302,32 @@ internal static class Native
         }
     }
 
+    /// <summary>
+    /// Priorität der Autostart-Aufgabe an die Einstellung anpassen (Aufgabe neu anlegen). false = ging nicht
+    /// (z. B. Rückfrage abgelehnt) oder es gibt nur den Run-Eintrag, dessen Start Windows ohnehin verzögert.
+    /// </summary>
+    public static bool UpdateAutostartPriority() =>
+        TaskExists() && TaskCommand() is { } exe && File.Exists(exe) && CreateTask(exe);
+
+    /// <summary>Programm, das die vorhandene Autostart-Aufgabe startet (bleibt beim Ändern der Priorität gleich).</summary>
+    private static string? TaskCommand()
+    {
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo("schtasks.exe", $"/Query /TN \"{TaskName}\" /XML")
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
+            };
+            using var p = System.Diagnostics.Process.Start(psi);
+            if (p == null) return null;
+            string xml = p.StandardOutput.ReadToEnd();
+            p.WaitForExit(10000);
+            var m = System.Text.RegularExpressions.Regex.Match(xml, "<Command>([^<]+)</Command>");
+            return m.Success ? System.Net.WebUtility.HtmlDecode(m.Groups[1].Value.Trim().Trim('"')) : null;
+        }
+        catch { return null; }
+    }
+
     private static bool RunKeyExists()
     {
         using var k = Registry.CurrentUser.OpenSubKey(RunKey);
@@ -322,13 +348,15 @@ internal static class Native
 
     private static bool TaskExists() => RunSchtasks($"/Query /TN \"{TaskName}\"", elevated: false) == 0;
 
-    private static bool CreateTask()
+    private static bool CreateTask(string? exePath = null)
     {
         var user = System.Security.Principal.WindowsIdentity.GetCurrent().Name;
-        var exe = Environment.ProcessPath ?? "";
+        var exe = exePath is { Length: > 0 } && File.Exists(exePath) ? exePath : Environment.ProcessPath ?? "";
         var esc = (string t) => System.Security.SecurityElement.Escape(t);
-        // Priorität 4 = normal (Standard der Aufgabenplanung wäre „niedriger als normal“); keine Zeitbegrenzung,
-        // auch im Akkubetrieb; nur für dich, ohne Administratorrechte zur Laufzeit.
+        // Priorität 4 = normal (Standard der Aufgabenplanung wäre „niedriger als normal“), 1 = hoch
+        // (Einstellung „Mit erhöhter Priorität starten“); keine Zeitbegrenzung, auch im Akkubetrieb; nur für dich,
+        // ohne Administratorrechte zur Laufzeit.
+        int priority = App.Config.FastStart ? 1 : 4;
         var xml = $"""
             <?xml version="1.0" encoding="UTF-16"?>
             <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -340,7 +368,7 @@ internal static class Native
                 <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
                 <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
                 <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-                <Priority>4</Priority>
+                <Priority>{priority}</Priority>
                 <StartWhenAvailable>true</StartWhenAvailable>
               </Settings>
               <Actions Context="Author"><Exec><Command>{esc(exe)}</Command><WorkingDirectory>{esc(Path.GetDirectoryName(exe) ?? "")}</WorkingDirectory></Exec></Actions>

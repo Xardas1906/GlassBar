@@ -67,10 +67,14 @@ internal static class TrayRescue
     }
 
     /// <summary>Die Runden (3, 8, 20, 60 s) starten bzw. neu starten.</summary>
+    /// <summary>NVIDIA-Anzeigedienst in dieser Runde schon neu gestartet (nur einmal je Start bzw. Explorer-Neustart).</summary>
+    private static bool _nvidiaRestarted;
+
     private static void BeginRounds()
     {
         _timer?.Stop();
         _round = 0;
+        _nvidiaRestarted = false;
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(DelaysSeconds[0]) };
         var timer = _timer;
         timer.Tick += (_, _) =>
@@ -119,9 +123,8 @@ internal static class TrayRescue
             try
             {
                 using var proc = Process.GetProcessById((int)p);
-                if (proc.MainModule?.FileName is { } exe)
+                if (ExeName(proc) is { } name)
                 {
-                    string name = Path.GetFileName(exe);
                     haveExes.Add(name);
                     iconExes.Add((icon, name));
                 }
@@ -141,7 +144,7 @@ internal static class TrayRescue
             try
             {
                 if (proc.Id == Environment.ProcessId) { proc.Dispose(); continue; }
-                string? name = Path.GetFileName(proc.MainModule?.FileName);
+                string? name = ExeName(proc);
                 if (name == null || haveExes.Contains(name) || !known.ContainsKey(name)) { proc.Dispose(); continue; }
                 if (!missing.TryGetValue(name, out var list)) missing[name] = list = new();
                 list.Add(proc);
@@ -149,6 +152,14 @@ internal static class TrayRescue
             catch { proc.Dispose(); } // fremde/geschützte Prozesse: kein Zugriff auf den Pfad
         }
         if (missing.Count == 0) return;
+
+        // NVIDIA-Anzeigedienst: reagiert auf kein TaskbarCreated – auf Wunsch einmal neu starten (siehe NvidiaTray)
+        if (missing.ContainsKey(NvidiaTray.ProcessExe) && App.Config.NvidiaTrayFix && !_nvidiaRestarted)
+        {
+            _nvidiaRestarted = true;
+            TaskbarWindow.Debug("Infobereich: NVIDIA-Symbol fehlt – Anzeigedienst wird neu gestartet");
+            Task.Run(NvidiaTray.Run);
+        }
 
         uint msg = RegisterWindowMessage("TaskbarCreated");
         if (msg == 0) return;
@@ -171,6 +182,18 @@ internal static class TrayRescue
         // die ignorieren die Nachricht einfach.
         TaskbarWindow.Debug($"Infobereich: ohne Symbol: {string.Join(", ", missing.Keys)} – TaskbarCreated an {sent} Fenster geschickt");
         foreach (var p in procs) p.Dispose();
+    }
+
+    /// <summary>
+    /// Dateiname des Programms eines Prozesses. Der Pfad (MainModule) ist bei Diensten in der Sitzung nicht lesbar
+    /// – z. B. NVDisplay.Container.exe, das „NVIDIA Einstellungen“ anzeigt –, der Prozessname schon.
+    /// </summary>
+    private static string? ExeName(Process proc)
+    {
+        try { if (proc.MainModule?.FileName is { Length: > 0 } exe) return Path.GetFileName(exe); }
+        catch { }
+        try { return proc.ProcessName is { Length: > 0 } n ? n + ".exe" : null; }
+        catch { return null; }
     }
 
     // ---------- „Immer anzeigen“ aus Windows übernehmen ----------
