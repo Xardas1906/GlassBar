@@ -17,6 +17,15 @@ internal static class WhatsNew
     /// <summary>Neueste zuerst. Kurz halten: das, was man sonst nicht entdeckt.</summary>
     private static readonly Note[] Notes =
     {
+        new("1.7.1",
+            new[]
+            {
+                "Startmenü, Schnelleinstellungen, Kalender und alle übrigen Aufklapp-Fenster sehen jetzt aus wie das Dock: derselbe Glanz und dieselbe Glaskante, überall mit gleichem Abstand.",
+            },
+            new[]
+            {
+                "The Start menu, quick settings, calendar and all other flyouts now look like the dock: the same sheen and the same glass edge, with the same gap everywhere.",
+            }),
         new("1.7.0",
             new[]
             {

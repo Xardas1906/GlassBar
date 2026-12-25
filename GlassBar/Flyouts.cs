@@ -19,6 +19,17 @@ public class FlyoutBase : Window
 {
     private readonly DispatcherTimer _closeTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
 
+    // Derselbe Glanz und dieselbe Glaskante wie beim Dock (TaskbarWindow.xaml, Root). Die Kante liegt obenauf und braucht keinen Platz.
+    private static readonly ControlTemplate Glass = (ControlTemplate)System.Windows.Markup.XamlReader.Parse("""
+        <ControlTemplate TargetType="Window" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+            <Grid Background="{TemplateBinding Background}">
+                <Border CornerRadius="8" Background="{DynamicResource DockSheen}"/>
+                <AdornerDecorator><ContentPresenter/></AdornerDecorator>
+                <Border CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource DockEdge}" IsHitTestVisible="False"/>
+            </Grid>
+        </ControlTemplate>
+        """);
+
     public FrameworkElement? Anchor { get; set; }
 
     /// <summary>Tönung des Glases (ARGB). Kleinerer Alpha-Wert = durchsichtiger.</summary>
@@ -47,6 +58,7 @@ public class FlyoutBase : Window
         SetResourceReference(ForegroundProperty, "Fg"); // helles oder dunkles Design (Theme)
         Left = Top = -30000;
         UseLayoutRounding = true;
+        Template = Glass;
 
         WindowChrome.SetWindowChrome(this, new WindowChrome
         {
@@ -157,7 +169,9 @@ public class FlyoutBase : Window
 
         double x = (tl.X + br.X) / 2 - ActualWidth / 2;
         Left = Math.Max(wa.Left + 8, Math.Min(x, wa.Right - ActualWidth - 8));
-        Top = Math.Min(wa.Bottom, tl.Y) - ActualHeight - App.Config.FlyoutGap;
+        // Abstand zur Oberkante des Docks, nicht zum Knopf darin: so sitzen alle Fenster gleich hoch
+        double top = GetWindow(Anchor) is TaskbarWindow { Root.IsVisible: true } dock ? Math.Min(tl.Y, m.Transform(dock.Root.PointToScreen(new Point(0, 0))).Y) : tl.Y;
+        Top = Math.Min(wa.Bottom, top) - ActualHeight - App.Config.FlyoutGap;
     }
 
     protected static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
