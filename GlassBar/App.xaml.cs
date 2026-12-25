@@ -43,6 +43,19 @@ public partial class App : Application
             }) { IsBackground = true, Name = "GlassBar Wächter" }.Start();
             return;
         }
+        // Aufpasser nach einem Update (läuft aus der Kopie der vorherigen Version, siehe UpdateGuard)
+        if (e.Args.Contains("--update-guard", StringComparer.OrdinalIgnoreCase))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            Config = Config.Load();
+            L.Init(Config.Language);
+            new Thread(() =>
+            {
+                try { UpdateGuard.Run(e.Args); } catch (Exception ex) { Log.Error("Update-Aufpasser", ex); }
+                Dispatcher.BeginInvoke(Shutdown);
+            }) { IsBackground = true, Name = "GlassBar Update" }.Start();
+            return;
+        }
         _afterCrash = e.Args.Contains("--after-crash", StringComparer.OrdinalIgnoreCase);
 
         // Neustart (z. B. nach Sprachwechsel): erst warten, bis die alte Instanz beendet ist
@@ -170,6 +183,12 @@ public partial class App : Application
         });
 
         Updater.StartBackgroundCheck();
+        UpdateGuard.OnStarted();
+        GlassColors.Update();
+        Screenshots.Update();
+        NotificationWatch.Update();
+        CalendarStore.Update();
+        PrepareStart();
         TrayRescue.Start(_shell); // Symbole von Programmen nachholen, die vor GlassBar gestartet sind
         TaskbarListFix.Start();   // ITaskbarList auch über das Explorer-Fenster erreichbar halten (sonst Abstürze anderer Programme)
         StartTrace.Mark("Ende OnStartup");
@@ -235,6 +254,17 @@ public partial class App : Application
         Theme.Apply();
         UpdateDocks();
         foreach (var d in _docks) d.ApplySettings();
+        GlassColors.Update();
+        PrepareStart();
+        Screenshots.Update();
+        NotificationWatch.Update();
+        CalendarStore.Update();
+    }
+
+    /// <summary>Programmliste fürs Startfenster schon im Leerlauf laden, damit es beim ersten Mal gleich voll ist.</summary>
+    private void PrepareStart()
+    {
+        if (Config.OwnStartMenu) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, StartApps.Refresh);
     }
 
     public void SaveTrayPins()
@@ -261,6 +291,7 @@ public partial class App : Application
 
     public void Quit()
     {
+        UpdateGuard.ReportHealthy(); // geordnet beendet: diese Version funktioniert
         Watchdog.SignalCleanExit();
         Cleanup();
         Shutdown();
@@ -291,6 +322,10 @@ public partial class App : Application
         if (_cleanedUp) return;
         _cleanedUp = true;
         TrayRescue.Stop();
+        Screenshots.Stop();
+        NotificationWatch.Stop();
+        CalendarStore.Stop();
+        GlassColors.Stop();
         try
         {
             NativeStill.SecondaryWallpapers.Shutdown();

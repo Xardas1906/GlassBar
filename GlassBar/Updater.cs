@@ -109,9 +109,11 @@ public static class Updater
         {
             string setup = Path.Combine(work, release.Setup.Name);
             await DownloadAsync(release.Setup, setup, progress);
+            bool backup = UpdateGuard.Backup(); // Rückweg, falls die neue Version nicht startet
             // Das Setup fragt nach Administratorrechten, beendet GlassBar sauber, installiert und startet es wieder.
             // Abbruch der Rückfrage -> Win32Exception (wird im Einstellungsfenster gemeldet).
             Process.Start(new ProcessStartInfo(setup, "/SILENT /SUPPRESSMSGBOXES /NORESTART /SP-") { UseShellExecute = true });
+            if (backup) UpdateGuard.Start(release.Version);
             return false;
         }
 
@@ -155,7 +157,9 @@ public static class Updater
         };
         // Programmordner nicht beschreibbar (z. B. unter C:\Program Files) -> mit Administratorrechten kopieren
         if (!CanWrite(target)) psi.Verb = "runas";
+        bool canGoBack = UpdateGuard.Backup();
         Process.Start(psi);
+        if (canGoBack) UpdateGuard.Start(release.Version);
         return true;
     }
 
@@ -189,7 +193,7 @@ public static class Updater
         }
     }
 
-    private static bool CanWrite(string folder)
+    internal static bool CanWrite(string folder)
     {
         try
         {
@@ -223,7 +227,7 @@ public static class Updater
             try
             {
                 var r = await GetLatestAsync();
-                if (r != null && r.Version > Current) Remember(r);
+                if (r != null && r.Version > Current && !UpdateGuard.IsSkipped(r.Version)) Remember(r);
             }
             catch { /* offline o. Ä.: morgen wieder */ }
         };

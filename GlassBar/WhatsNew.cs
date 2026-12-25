@@ -17,6 +17,49 @@ internal static class WhatsNew
     /// <summary>Neueste zuerst. Kurz halten: das, was man sonst nicht entdeckt.</summary>
     private static readonly Note[] Notes =
     {
+        new("1.7.0",
+            new[]
+            {
+                "Start-Knopf › „Startmenü und Suche von GlassBar“: Die Windows-Taste öffnet auf Wunsch ein eigenes Startfenster über dem Dock. Es findet Programme, Spiele, Einstellungen und Dateien, rechnet und versteht z. B. „timer 10“ oder „yt lo-fi“.",
+                "Aufklapp-Fenster: auf Wunsch eigene Schnelleinstellungen mit WLAN, Bluetooth, Ton und Helligkeit (Win+A), Kalender mit Benachrichtigungen (Win+N), Projizieren (Win+P), Lautstärkeanzeige und Fensterwechsel mit Alt+Tab (1–9 springt, Entf schließt). Jedes lässt sich einzeln einschalten.",
+                "Dock: Das Lautstärkesymbol zeigt Pegel und stumm, und ein farbiges Symbol meldet, wenn ein Programm Mikrofon oder Kamera benutzt.",
+                "Musik im Dock: Klangwelle und Fortschritt mit Springen, lange Titel laufen einmal durch, und bei mehreren Playern wechselt ein Knopf zwischen ihnen.",
+                "Wetter: Ein Klick zeigt die nächsten Stunden und Tage.",
+                "Dock-Inhalt › „Auslastung des PCs“: Prozessor, Arbeitsspeicher, Laufwerke und Netzwerk neben der Uhr; ein Klick zeigt Verlauf und die größten Verbraucher.",
+                "Aufklapp-Fenster › „Neue Meldungen über dem Dock“: Meldungen erscheinen auf Wunsch als Karte, Anmeldecodes kopierst du mit einem Klick.",
+                "Kalender: Termine aus Google, Outlook und anderen Kalendern über ihre iCal-Adresse.",
+                "Dock: Symbole federn beim Drücken und hüpfen, bis das Programm da ist. Passen nicht alle Programme hinein, kommt ein „Mehr“-Knopf.",
+                "Aussehen › „Farben vom Hintergrund“: Glas und Akzentfarbe richten sich auf Wunsch nach dem Hintergrund.",
+                "Spiele: In Vollbild-Programmen gehen Alt+Tab, Lautstärke und die übrigen Tasten direkt an Windows und das Spiel (Tastatur und Maus, abschaltbar).",
+                "Rechtsklick auf ein Programm im Dock: „Als Administrator ausführen“ und „Task beenden“.",
+                "Aus der Vorschau ziehen: Ein Fensterbild im Dock lässt sich auf einen anderen Bildschirm ziehen, das Fenster zieht mit um.",
+                "Ausblenden › „Platz für das Dock freihalten“: Maximierte Fenster enden über dem Dock.",
+                "Tastatur und Maus › Win+V zeigt auf Wunsch den Zwischenablage-Verlauf mit Suche über dem Dock, und neue Bildschirmfotos erscheinen dort kurz zum Öffnen, Kopieren oder Weiterziehen.",
+                "Updates mit Rückweg: Startet eine neue Version nicht, bietet GlassBar an, zur vorherigen zurückzukehren (ab dem nächsten Update).",
+                "Hintergrund flüssiger: Die eingestellte Bildrate wird jetzt wirklich erreicht – von 60 Bildern kamen bisher nur 45 bis 50 an.",
+                "Weniger Arbeitsspeicher und nur noch halb so viele Threads: Alle Bildschirme teilen sich ein Grafikgerät. Ist der Hintergrund verdeckt, gibt GlassBar Speicher des Grafiktreibers frei.",
+            },
+            new[]
+            {
+                "Start button › “GlassBar's Start menu and search”: the Windows key can open its own Start window above the dock. It finds apps, games, settings and files, calculates and understands e.g. “timer 10” or “yt lo-fi”.",
+                "Flyouts: optional quick settings with Wi-Fi, Bluetooth, sound and brightness (Win+A), calendar with notifications (Win+N), project menu (Win+P), volume display and Alt+Tab window switcher (1–9 jumps, Delete closes). Each has its own switch.",
+                "Dock: the volume icon shows level and mute, and a coloured icon tells you when an app uses the microphone or camera.",
+                "Music in the dock: sound wave and progress with seeking, long titles scroll through once, and with several players a button switches between them.",
+                "Weather: a click shows the next hours and days.",
+                "Dock content › “PC load”: processor, memory, drives and network next to the clock; a click shows the history and what uses the most.",
+                "Flyouts › “New notifications above the dock”: notifications can appear as a card, and login codes are copied with one click.",
+                "Calendar: events from Google, Outlook and other calendars via their iCal address.",
+                "Dock: icons spring when pressed and bounce until the app has opened. If not all apps fit, a “More” button appears.",
+                "Appearance › “Colors from the wallpaper”: glass and accent color can follow the wallpaper.",
+                "Games: in full-screen apps Alt+Tab, volume and the other keys go straight to Windows and the game (Keyboard and mouse, can be turned off).",
+                "Right-click an app in the dock: “Run as administrator” and “End task”.",
+                "Drag out of the preview: drag a window picture from the dock to another monitor and the window moves there.",
+                "Hiding › “Reserve space for the dock”: maximized windows end above the dock.",
+                "Keyboard and mouse › Win+V can show a searchable clipboard history above the dock, and new screenshots appear there briefly to open, copy or drag on.",
+                "Updates with a way back: if a new version does not start, GlassBar offers to return to the previous one (from the next update on).",
+                "Smoother wallpaper: the chosen frame rate is now really reached – of 60 frames only 45 to 50 used to arrive.",
+                "Less memory and only half as many threads: all monitors share one graphics device. While the wallpaper is covered, GlassBar frees memory of the graphics driver.",
+            }),
         new("1.6.7",
             new[]
             {

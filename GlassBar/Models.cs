@@ -77,6 +77,14 @@ public class AppButton : INotifyPropertyChanged
     public bool IsFlashing => Windows.Any(w => w.State == ApplicationWindow.WindowState.Flashing);
     public int WindowCount => Windows.Count;
 
+    private bool _launching;
+    /// <summary>Gerade gestartet, das Fenster fehlt noch: Das Symbol hüpft.</summary>
+    public bool IsLaunching
+    {
+        get => _launching;
+        set { if (_launching == value) return; _launching = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsLaunching))); }
+    }
+
     // ---------- Fortschritt und Badge (ITaskbarList3, z. B. Downloads im Browser, ungelesene Nachrichten) ----------
     // Werte von ManagedShell: ProgressState wie TBPFLAG (0 keiner, 1 unbestimmt, 2 normal, 4 Fehler, 8 Pause),
     // ProgressValue 0–65535 wie bei der Windows-Taskleiste.

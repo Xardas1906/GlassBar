@@ -432,7 +432,8 @@ internal static class Native
         catch { return (path, ""); }
     }
 
-    public static void Launch(string path, string? args = null)
+    /// <returns>false, wenn es nicht ging (die Meldung dazu kam schon).</returns>
+    public static bool Launch(string path, string? args = null)
     {
         // Programme in Paketordnern (Microsoft Store) verweigern den direkten Start
         if (PackagedApps.IsPackageExe(path))
@@ -442,7 +443,7 @@ internal static class Native
             {
                 System.Windows.MessageBox.Show($"{L.T("Konnte nicht geöffnet werden:")}\n{path}\n\n{L.T("Diese App ist nicht mehr installiert.")}", "GlassBar",
                     System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
-                return;
+                return false;
             }
             path = shellPath;
         }
@@ -451,11 +452,13 @@ internal static class Native
             var psi = new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true };
             if (!string.IsNullOrEmpty(args)) psi.Arguments = args;
             System.Diagnostics.Process.Start(psi);
+            return true;
         }
         catch (Exception ex)
         {
             System.Windows.MessageBox.Show($"{L.T("Konnte nicht geöffnet werden:")}\n{path}\n\n{ex.Message}", "GlassBar",
                 System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+            return false;
         }
     }
 }

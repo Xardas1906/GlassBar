@@ -639,7 +639,7 @@ internal static class PackagedApps
         return Render(PathFromAumid(aumid), size);
     }
 
-    private static ImageSource? Render(string parsingName, int size)
+    internal static ImageSource? Render(string parsingName, int size)
     {
         var px = JumpList.RenderShellItem(parsingName, size, out int w, out int h);
         if (px == null) return null;

@@ -114,7 +114,6 @@ public static partial class Strings
         // ---------- Wetter ----------
         ["Gefühlt {0}° · H {1}° · T {2}°"] = "Feels like {0}° · H {1}° · L {2}°",
         ["Regenwahrscheinlichkeit {0} %"] = "Chance of rain {0}%",
-        ["Aktualisiert {0} · Klicken zum Aktualisieren"] = "Updated {0} · Click to refresh",
         ["Stadt in den GlassBar-Einstellungen eintragen."] = "Enter a city in the GlassBar settings.",
         ["Keine Stadt festgelegt"] = "No city set",
         ["„{0}“ nicht gefunden"] = "“{0}” not found",
@@ -265,7 +264,7 @@ public static partial class Strings
         ["Windows-Taste: 1. Druck zeigt nur das Dock, 2. Druck das Startmenü"] = "Windows key: 1st press shows only the dock, 2nd press opens Start",
         ["Nur wenn das Dock gerade ausgeblendet ist."] = "Only while the dock is hidden.",
         ["Dock nach unten aus dem Bild fahren und wieder hereinfahren"] = "Slide the dock down out of view and back in",
-        ["Aus: Das Dock verschwindet und erscheint ohne Animation."] = "Off: the dock disappears and appears without animation.",
+        ["Aus: Das Dock verschwindet und erscheint ohne Animation. Sind die Animationseffekte in Windows aus, gilt das auch hier."] = "Off: the dock disappears and appears without animation. If animation effects are off in Windows, that applies here too.",
         ["Dauer der Animation"] = "Animation duration",
 
         // ---------- Mehrere Bildschirme ----------

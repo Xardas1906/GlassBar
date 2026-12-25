@@ -47,7 +47,9 @@ public sealed class StillRenderer : IDisposable
     private int _width, _height;
     private volatile bool _resizePending;
 
-    // Direct3D
+    // Direct3D: Gerät und Kontext gehören SharedGpu (eines für alle Bildschirme), nur unter SharedGpu.Gate benutzen
+    private SharedGpu? _gpu;
+    private bool _awake;
     private ID3D11Device? _device;
     private ID3D11DeviceContext? _ctx;
     private IDXGISwapChain1? _swap;
@@ -223,33 +225,57 @@ public sealed class StillRenderer : IDisposable
 
     private void Loop()
     {
-        try { Init(); }
-        catch (Exception ex) { TaskbarWindow.Debug("Still nativ: Start fehlgeschlagen: " + ex); return; }
+        try { lock (SharedGpu.Gate) Init(); }
+        catch (Exception ex)
+        {
+            lock (SharedGpu.Gate) ReleaseAll();
+            TaskbarWindow.Debug("Still nativ: Start fehlgeschlagen: " + ex);
+            return;
+        }
 
         var sw = Stopwatch.StartNew();
-        double last = sw.Elapsed.TotalSeconds;
+        double last = sw.Elapsed.TotalSeconds, pausedFor = 0, next = last;
+        using var pace = new FrameTimer();
         while (_running)
         {
-            if (_paused) { _wake.WaitOne(500); last = sw.Elapsed.TotalSeconds; continue; }
+            if (_paused)
+            {
+                _wake.WaitOne(500);
+                double t = sw.Elapsed.TotalSeconds;
+                pausedFor += t - last;
+                last = t;
+                // länger verdeckt: Zwischenspeicher des Treibers freigeben (kurzes Verdecken lohnt das nicht)
+                if (pausedFor > 5 && _paused && _awake) lock (SharedGpu.Gate) { _awake = false; _gpu?.SetAwake(false); }
+                continue;
+            }
+            pausedFor = 0;
+            if (!_awake && _gpu != null) lock (SharedGpu.Gate) { _awake = true; _gpu.SetAwake(true); }
             double now = sw.Elapsed.TotalSeconds;
             double dt = Math.Clamp(now - last, 0, 0.1);
             last = now;
             try
             {
-                if (_resizePending) { _resizePending = false; CreateSizeDependent(); Flow.Resize(_width, _height); }
-                Frame(dt);
+                lock (SharedGpu.Gate)
+                {
+                    if (_resizePending) { _resizePending = false; CreateSizeDependent(); Flow.Resize(_width, _height); }
+                    Frame(dt);
+                }
             }
             catch (Exception ex)
             {
                 TaskbarWindow.Debug("Still nativ: Bild fehlgeschlagen: " + ex.Message);
                 // Gerät verloren (Treiber neu gestartet o. Ä.): alles neu aufbauen
-                try { ReleaseAll(); Init(); } catch { Thread.Sleep(2000); }
+                try { lock (SharedGpu.Gate) { ReleaseAll(); Init(); } } catch { Thread.Sleep(2000); }
             }
+            // Fester Takt: das nächste Bild richtet sich nach dem vorigen Termin, nicht nach dem Ende der Arbeit.
+            // Zu weit hinterher (Aufwachen, hängender Treiber): neu ansetzen statt aufholen.
             double frameLen = 1.0 / Math.Clamp(Fps, 10, 60);
-            int wait = (int)((last + frameLen - sw.Elapsed.TotalSeconds) * 1000);
-            if (wait > 0) _wake.WaitOne(wait);
+            next += frameLen;
+            double left = next - sw.Elapsed.TotalSeconds;
+            if (left < -frameLen || left > frameLen) { next = sw.Elapsed.TotalSeconds + Math.Clamp(left, 0, frameLen); left = next - sw.Elapsed.TotalSeconds; }
+            if (left > 0) pace.Wait(left, _wake);
         }
-        ReleaseAll();
+        lock (SharedGpu.Gate) ReleaseAll();
     }
 
     /// <summary>
@@ -564,9 +590,10 @@ public sealed class StillRenderer : IDisposable
 
     private void Init()
     {
-        D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport,
-            new[] { Vortice.Direct3D.FeatureLevel.Level_11_1, Vortice.Direct3D.FeatureLevel.Level_11_0, Vortice.Direct3D.FeatureLevel.Level_10_0 },
-            out _device, out _ctx).CheckError();
+        _gpu = SharedGpu.Acquire();
+        _awake = true;
+        _device = _gpu.Device;
+        _ctx = _gpu.Context;
 
         using (var dxgiDevice = _device!.QueryInterface<IDXGIDevice>())
         using (var adapter = dxgiDevice.GetAdapter())
@@ -593,8 +620,8 @@ public sealed class StillRenderer : IDisposable
             _dcompTarget!.SetRoot(_dcompVisual);
             _dcomp.Commit();
 
-            _d2dFactory = D2D1.D2D1CreateFactory<ID2D1Factory1>(Vortice.Direct2D1.FactoryType.MultiThreaded); // mehrere Threads (Hintergrund, Speicherbereinigung) dürfen Objekte freigeben
-            _d2dDevice = _d2dFactory.CreateDevice(dxgiDevice);
+            _d2dFactory = _gpu.Factory;
+            _d2dDevice = _gpu.D2D;
             _d2d = _d2dDevice.CreateDeviceContext(DeviceContextOptions.None);
         }
         _dwrite = Vortice.DirectWrite.DWrite.DWriteCreateFactory<Vortice.DirectWrite.IDWriteFactory>(Vortice.DirectWrite.FactoryType.Shared);
@@ -631,12 +658,17 @@ public sealed class StillRenderer : IDisposable
         return _effectPs[mode] = ps;
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Src, string Profile), Lazy<ReadOnlyMemory<byte>>> Compiled = new();
+
+    /// <summary>Shader übersetzen; das Ergebnis bleibt, damit nicht jeder Bildschirm dieselben noch einmal übersetzt.</summary>
     internal static ReadOnlyMemory<byte> Compile(string src, string profile) =>
-        Compiler.Compile(src, "main", "still.hlsl", profile, ShaderFlags.OptimizationLevel3);
+        Compiled.GetOrAdd((src, profile), static k => new(() =>
+            Compiler.Compile(k.Src, "main", "still.hlsl", k.Profile, ShaderFlags.OptimizationLevel3))).Value;
 
     private void CreateSizeDependent()
     {
         _d2d!.Target = null;
+        _ctx!.ClearState();
         _targetBmp?.Dispose(); _targetBmp = null;
         _fieldBmp?.Dispose(); _fieldBmp = null;
         _fullTarget?.Dispose(); _fullTarget = null;
@@ -694,7 +726,7 @@ public sealed class StillRenderer : IDisposable
         if (_d2d != null) _d2d.Target = null;
         _targetBmp?.Dispose(); _fieldBmp?.Dispose(); _targetBmp = _fieldBmp = null;
         _fullTarget?.Dispose(); _wallBmp?.Dispose(); _fullTarget = _wallBmp = null; _wallKey = null;
-        _d2d?.Dispose(); _d2dDevice?.Dispose(); _d2dFactory?.Dispose(); _dwrite?.Dispose();
+        _d2d?.Dispose(); _dwrite?.Dispose(); // Factory und Gerät gehören SharedGpu
         _d2d = null; _d2dDevice = null; _d2dFactory = null; _dwrite = null;
         _flowSrv?.Dispose(); _flowTex?.Dispose(); _smallSrv?.Dispose(); _smallRtv?.Dispose(); _small?.Dispose();
         _fullRtv?.Dispose(); _fullSrv?.Dispose(); _full?.Dispose();
@@ -706,7 +738,9 @@ public sealed class StillRenderer : IDisposable
         _effectPs.Clear();
         _dcompVisual?.Dispose(); _dcompTarget?.Dispose(); _dcomp?.Dispose();
         _dcompVisual = null; _dcompTarget = null; _dcomp = null;
-        _swap?.Dispose(); _ctx?.ClearState(); _ctx?.Dispose(); _device?.Dispose();
+        _swap?.Dispose();
+        _ctx?.ClearState(); _ctx?.Flush(); // Freigaben gleich ausführen, nicht erst beim nächsten Bild der anderen
+        _gpu?.Release(_awake); _gpu = null; _awake = false;
         _flowSrv = null; _flowTex = null; _smallSrv = null; _smallRtv = null; _small = null; _fullRtv = null; _full = null;
         _sampler = null; _fieldCb = _upCb = null; _vs = null; _fieldPs = _upPs = null; _swap = null; _ctx = null; _device = null;
         _smallW = _smallH = _flowCols = _flowRows = 0;

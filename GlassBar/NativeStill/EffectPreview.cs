@@ -60,7 +60,7 @@ public static class EffectPreview
         // Grafikkarte, sonst Software (WARP)
         ID3D11Device device;
         ID3D11DeviceContext ctx;
-        if (D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, levels, out device, out ctx).Failure)
+        if (D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport | DeviceCreationFlags.PreventInternalThreadingOptimizations, levels, out device, out ctx).Failure)
             D3D11.D3D11CreateDevice(null, DriverType.Warp, DeviceCreationFlags.BgraSupport, levels, out device, out ctx).CheckError();
         using var dev = device;
         using var c = ctx;

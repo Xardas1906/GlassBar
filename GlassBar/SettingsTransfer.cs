@@ -18,7 +18,7 @@ public static class SettingsTransfer
     private static readonly string[] Files = { "config.json", "still.json", "still-state.json" };
 
     /// <summary>Werte, die zu diesem PC gehören und beim Import erhalten bleiben.</summary>
-    private static readonly string[] LocalOnly = { nameof(Config.TaskbarStateBeforeGlassBar), nameof(Config.TrayPromotedImported), nameof(Config.TaskbarAutoHideAsked), nameof(Config.LastSeenVersion) };
+    private static readonly string[] LocalOnly = { nameof(Config.TaskbarStateBeforeGlassBar), nameof(Config.TrayPromotedImported), nameof(Config.TaskbarAutoHideAsked), nameof(Config.LastSeenVersion), nameof(Config.TimerEnd), nameof(Config.TimerLength), nameof(Config.Calendars) };
 
     private static string PendingPath => Path.Combine(Config.Folder, "import.zip");
 
@@ -34,7 +34,13 @@ public static class SettingsTransfer
             foreach (var name in Files)
             {
                 string path = Path.Combine(Config.Folder, name);
-                if (File.Exists(path)) zip.CreateEntryFromFile(path, name);
+                if (!File.Exists(path)) continue;
+                if (name != "config.json") { zip.CreateEntryFromFile(path, name); continue; }
+                // Kalender-Adressen sind geheim und gehören nicht in eine Datei, die man weitergibt
+                var config = JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? new();
+                config.Remove(nameof(Config.Calendars));
+                using var w = new StreamWriter(zip.CreateEntry(name).Open());
+                w.Write(config.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             }
         }
         File.Move(tmp, target, overwrite: true);

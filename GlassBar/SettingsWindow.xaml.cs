@@ -62,6 +62,9 @@ public partial class SettingsWindow : Window
             NvidiaTrayRow.Visibility = Visibility.Visible;
             NvidiaTrayBox.IsChecked = App.Config.NvidiaTrayFix;
         }
+        BuildCalendarList();
+        CalendarStore.Changed += BuildCalendarList;
+        Closed += (_, _) => CalendarStore.Changed -= BuildCalendarList;
         BuildInlineStillRows();
         RefreshEffectTuning();
         BuildFieldPreviews();

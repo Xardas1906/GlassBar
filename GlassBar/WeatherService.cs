@@ -27,6 +27,22 @@ public class WeatherService
     public DateTime UpdatedAt { get; private set; }
     public string? Error { get; private set; }
 
+    public double Wind { get; private set; }
+    public int Humidity { get; private set; }
+
+    /// <summary>Vorhersage für eine Stunde (Ortszeit der Stadt).</summary>
+    public readonly record struct Hour(DateTime Time, double Temperature, int Code, bool IsDay, int Rain);
+    /// <summary>Vorhersage für einen Tag.</summary>
+    public readonly record struct Day(DateTime Date, double High, double Low, int Code, int Rain);
+    private List<Hour> _hours = new();
+    private List<Day> _days = new();
+    private TimeSpan _offset; // Zeitzone der Stadt
+
+    /// <summary>Die nächsten Stunden ab der laufenden.</summary>
+    public List<Hour> NextHours(DateTime utcNow, int count) => _hours.Where(h => h.Time > utcNow + _offset - TimeSpan.FromHours(1)).Take(count).ToList();
+    /// <summary>Heute und die folgenden Tage.</summary>
+    public List<Day> NextDays(DateTime utcNow) => _days.Where(d => d.Date >= (utcNow + _offset).Date).ToList();
+
     private string? _geoFor;
     private double _lat, _lon;
 
@@ -72,20 +88,11 @@ public class WeatherService
 
             var inv = CultureInfo.InvariantCulture;
             var url = $"https://api.open-meteo.com/v1/forecast?latitude={_lat.ToString(inv)}&longitude={_lon.ToString(inv)}" +
-                      "&current=temperature_2m,apparent_temperature,weather_code,is_day,precipitation" +
-                      "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1";
+                      "&current=temperature_2m,apparent_temperature,weather_code,is_day,precipitation,wind_speed_10m,relative_humidity_2m" +
+                      "&hourly=temperature_2m,weather_code,is_day,precipitation_probability" +
+                      "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=7";
             using var doc = JsonDocument.Parse(await Http.GetStringAsync(url));
-            var cur = doc.RootElement.GetProperty("current");
-            Temperature = cur.GetProperty("temperature_2m").GetDouble();
-            FeelsLike = cur.GetProperty("apparent_temperature").GetDouble();
-            Code = cur.GetProperty("weather_code").GetInt32();
-            IsDay = cur.GetProperty("is_day").GetInt32() == 1;
-            Precipitation = cur.TryGetProperty("precipitation", out var pr) && pr.ValueKind == JsonValueKind.Number ? pr.GetDouble() : -1;
-            var daily = doc.RootElement.GetProperty("daily");
-            High = daily.GetProperty("temperature_2m_max")[0].GetDouble();
-            Low = daily.GetProperty("temperature_2m_min")[0].GetDouble();
-            RainChance = daily.GetProperty("precipitation_probability_max")[0].ValueKind == JsonValueKind.Number
-                ? daily.GetProperty("precipitation_probability_max")[0].GetInt32() : 0;
+            Parse(doc.RootElement);
             UpdatedAt = DateTime.Now;
             HasData = true; Error = null;
             return true;
@@ -98,6 +105,46 @@ public class WeatherService
         }
     }
 
+    /// <summary>Antwort von Open-Meteo übernehmen. Einzelne Werte können fehlen (null).</summary>
+    internal void Parse(JsonElement root)
+    {
+        static double Num(JsonElement e, double none = 0) => e.ValueKind == JsonValueKind.Number ? e.GetDouble() : none;
+        static JsonElement[] List(JsonElement e, string name) => e.TryGetProperty(name, out var a) && a.ValueKind == JsonValueKind.Array ? a.EnumerateArray().ToArray() : [];
+        static DateTime Time(JsonElement e) => DateTime.Parse(e.GetString()!, CultureInfo.InvariantCulture);
+        static double At(JsonElement[] a, int i, double none = 0) => i < a.Length ? Num(a[i], none) : none;
+        static bool Has(JsonElement[] a, int i) => i < a.Length && a[i].ValueKind == JsonValueKind.Number;
+
+        // Erst alles lesen, dann übernehmen: Eine unvollständige Antwort lässt die alten Werte stehen
+        var cur = root.GetProperty("current");
+        var daily = root.GetProperty("daily");
+        var (dt, dc, dh, dl, dr) = (List(daily, "time"), List(daily, "weather_code"), List(daily, "temperature_2m_max"), List(daily, "temperature_2m_min"), List(daily, "precipitation_probability_max"));
+        var days = new List<Day>();
+        for (int i = 0; i < dt.Length; i++)
+            if (Has(dh, i) && Has(dl, i)) days.Add(new(Time(dt[i]), At(dh, i), At(dl, i), (int)At(dc, i, -1), (int)At(dr, i)));
+        var hours = new List<Hour>();
+        if (root.TryGetProperty("hourly", out var hourly))
+        {
+            var (ht, hv, hc, hd, hr) = (List(hourly, "time"), List(hourly, "temperature_2m"), List(hourly, "weather_code"), List(hourly, "is_day"), List(hourly, "precipitation_probability"));
+            for (int i = 0; i < ht.Length; i++)
+                if (Has(hv, i)) hours.Add(new(Time(ht[i]), At(hv, i), (int)At(hc, i, -1), At(hd, i, 1) == 1, (int)At(hr, i)));
+        }
+        var (temp, code) = (cur.GetProperty("temperature_2m").GetDouble(), cur.GetProperty("weather_code").GetInt32());
+
+        Temperature = temp;
+        Code = code;
+        FeelsLike = cur.TryGetProperty("apparent_temperature", out var f) ? Num(f, temp) : temp;
+        IsDay = !cur.TryGetProperty("is_day", out var d) || Num(d, 1) == 1;
+        Precipitation = cur.TryGetProperty("precipitation", out var pr) ? Num(pr, -1) : -1;
+        Wind = cur.TryGetProperty("wind_speed_10m", out var w) ? Num(w) : 0;
+        Humidity = cur.TryGetProperty("relative_humidity_2m", out var hu) ? (int)Num(hu) : 0;
+        _offset = root.TryGetProperty("utc_offset_seconds", out var o) ? TimeSpan.FromSeconds(Num(o)) : TimeSpan.Zero;
+        _days = days;
+        _hours = hours;
+        High = days.Count > 0 ? days[0].High : temp;
+        Low = days.Count > 0 ? days[0].Low : temp;
+        RainChance = days.Count > 0 ? days[0].Rain : 0;
+    }
+
     private static bool TryParseCoords(string s, out double lat, out double lon)
     {
         lat = lon = 0;
@@ -108,7 +155,8 @@ public class WeatherService
     }
 
     /// <summary>WMO-Wettercode → deutsche Beschreibung.</summary>
-    public string Description => L.T(Code switch
+    public string Description => DescriptionFor(Code);
+    public static string DescriptionFor(int code) => L.T(code switch
     {
         0 => "Klar",
         1 => "Überwiegend klar",
@@ -134,10 +182,11 @@ public class WeatherService
     });
 
     /// <summary>Symbol (Segoe UI Symbol).</summary>
-    public string Symbol => Code switch
+    public string Symbol => SymbolFor(Code, IsDay);
+    public static string SymbolFor(int code, bool day) => code switch
     {
-        0 or 1 => IsDay ? "\u2600" : "\u263E",   // ☀ / ☾
-        2 => IsDay ? "\u26C5" : "\u2601",        // ⛅ / ☁
+        0 or 1 => day ? "\u2600" : "\u263E",   // ☀ / ☾
+        2 => day ? "\u26C5" : "\u2601",        // ⛅ / ☁
         3 => "\u2601",                           // ☁
         45 or 48 => "\u2248",                    // ≈
         >= 51 and <= 67 or 80 or 81 or 82 => "\u2602", // ☂

@@ -52,6 +52,7 @@ internal static class Theme
         // Laufpunkte und Fortschrittsbalken: wahlweise in der Windows-Akzentfarbe
         var accent = App.Config.UseAccentColor ? WindowsAccent(light) : null;
         r["Dot"] = accent is { } a ? Solid(a) : Brush(light ? 0xB0000000 : 0xD0FFFFFF);
+        r["Accent"] = Solid(GlassColors.Accent ?? Color.FromRgb(0x4C, 0xC2, 0xFF)); // auf Wunsch aus dem Hintergrund
         r["ProgressFill"] = accent is { } p ? Solid(p) : Brush(0xFF6CCB5F);
         r["PeekHover"] = Brush(light ? 0x1A000000 : 0x26FFFFFF);
         r["PeekLine"] = Brush(light ? 0x40000000 : 0x50FFFFFF);
@@ -90,6 +91,7 @@ internal static class Theme
     public static uint Tint(Config c, double opacityPercent)
     {
         uint argb = c.Tint(opacityPercent);
+        if (GlassColors.Glass is { } own) argb = (argb & 0xFF000000) | (uint)(own.R << 16 | own.G << 8 | own.B);
         if (!IsLight) return argb;
         static uint Lighten(uint ch) => (uint)Math.Round(ch + (255 - ch) * LightMix);
         uint r = Lighten((argb >> 16) & 0xFF), g = Lighten((argb >> 8) & 0xFF), b = Lighten(argb & 0xFF);

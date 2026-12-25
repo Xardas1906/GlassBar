@@ -15,22 +15,45 @@ public sealed class AudioSpectrum : IDisposable
     private WasapiLoopbackCapture? _capture;
     private readonly float[] _smooth = new float[128];
 
+    private readonly object _device = new();
+    private bool _closed;
+    private long _dataAt = -1000;
+
     public void Start()
     {
-        try
+        lock (_device)
         {
-            _capture = new WasapiLoopbackCapture();
-            _capture.DataAvailable += OnData;
-            _capture.StartRecording();
+            if (_closed || _capture != null) return;
+            try
+            {
+                _capture = new WasapiLoopbackCapture();
+                _capture.DataAvailable += OnData;
+                _capture.StartRecording();
+            }
+            catch { Stop(); }
         }
-        catch { _capture = null; }
     }
+
+    private void Stop()
+    {
+        try { _capture?.StopRecording(); _capture?.Dispose(); } catch { }
+        _capture = null;
+    }
+
+    /// <summary>Neu aufnehmen, z. B. nachdem Windows auf ein anderes Ausgabegerät gewechselt hat.</summary>
+    public void Restart() => Task.Run(() =>
+    {
+        lock (_device) { if (!_closed) Stop(); }
+        Start();
+    });
 
     private void OnData(object? s, WaveInEventArgs e)
     {
-        var fmt = _capture!.WaveFormat;
+        if (s is not WasapiLoopbackCapture capture) return;
+        var fmt = capture.WaveFormat;
         if (fmt.Encoding != WaveFormatEncoding.IeeeFloat && fmt.Encoding != WaveFormatEncoding.Extensible) return;
         int ch = fmt.Channels, frames = e.BytesRecorded / (4 * ch);
+        if (frames > 0) Volatile.Write(ref _dataAt, Environment.TickCount64);
         lock (_lock)
         {
             for (int i = 0; i < frames; i++)
@@ -61,6 +84,32 @@ public sealed class AudioSpectrum : IDisposable
             outv[i] = _smooth[i];
         }
         return outv;
+    }
+
+    /// <summary>
+    /// Wenige Balken 0–1 für die Klangwelle im Dock, von tief nach hoch (ungeglättet, unabhängig von <see cref="Read"/>).
+    /// Spielt gar nichts, liefert Windows auch keine Daten: dann Stille statt des letzten Klangs.
+    /// </summary>
+    public float[] Levels(int count)
+    {
+        var result = new float[count];
+        if (Environment.TickCount64 - Volatile.Read(ref _dataAt) > 250) return result;
+        var mono = new float[N];
+        lock (_lock)
+        {
+            for (int i = 0; i < N; i++) { int k = (_pos + i) % N; mono[i] = (_left[k] + _right[k]) / 2; }
+        }
+        var bands = Bands(mono);
+        const int first = 8, last = 56;
+        for (int i = 0; i < count; i++)
+        {
+            int from = first + (last - first) * i / count, to = first + (last - first) * (i + 1) / count;
+            float max = 0;
+            for (int b = from; b < to; b++) max = Math.Max(max, bands[b]);
+            // hohe Töne sind von Natur aus leiser
+            result[i] = max <= 0 ? 0 : Math.Clamp((max + 0.15f * i / count - 0.3f) / 0.55f, 0, 1);
+        }
+        return result;
     }
 
     private static float[] Bands(float[] samples)
@@ -116,7 +165,6 @@ public sealed class AudioSpectrum : IDisposable
 
     public void Dispose()
     {
-        try { _capture?.StopRecording(); _capture?.Dispose(); } catch { }
-        _capture = null;
+        lock (_device) { _closed = true; Stop(); }
     }
 }

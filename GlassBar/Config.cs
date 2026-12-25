@@ -77,6 +77,8 @@ public class Config
     /// <summary>"Covered" = wenn ein Fenster darüber liegt, "FullScreen" = nur bei Vollbild, "Never" = nie.</summary>
     public string AutoHideMode { get; set; } = "Covered";
     public bool RevealAtEdge { get; set; } = true;
+    /// <summary>Platz für das Dock freihalten: maximierte Fenster enden darüber (siehe ReservedSpace).</summary>
+    public bool ReserveSpace { get; set; }
     /// <summary>Sprache der Oberfläche: "Auto" (wie Windows), "de" oder "en".</summary>
     public string Language { get; set; } = "Auto";
     /// <summary>Auch über Vollbild-Programmen (Spiele, Videos) am unteren Rand einblenden.</summary>
@@ -117,12 +119,30 @@ public class Config
     public string DesktopIconSource { get; set; } = "";
     public bool ShowTray { get; set; } = true;
     public bool ShowQuickSettings { get; set; } = true;
+    /// <summary>Symbol neben dem Netzwerk, solange ein Programm Mikrofon oder Kamera benutzt.</summary>
+    public bool ShowMicCamera { get; set; } = true;
+    /// <summary>Auslastung des PCs im Dock, und welche Werte.</summary>
+    public bool ShowSystemLoad { get; set; }
+    public bool LoadCpu { get; set; } = true;
+    public bool LoadMemory { get; set; } = true;
+    public bool LoadDisk { get; set; } = true;
+    public bool LoadNetwork { get; set; } = true;
     public bool ShowClock { get; set; } = true;
     public bool ShowDate { get; set; } = true;
     public bool ShowSeconds { get; set; }
     public bool ShowRunningDots { get; set; } = true;
     /// <summary>Laufpunkte und Fortschrittsbalken in der Windows-Akzentfarbe statt weiß/grün.</summary>
     public bool UseAccentColor { get; set; }
+    /// <summary>Tönung des Glases und Akzentfarbe aus dem Hintergrund statt aus TintColor.</summary>
+    public bool WallpaperColors { get; set; }
+    /// <summary>Dock-Symbole federn beim Drücken und hüpfen, bis das Programm da ist.</summary>
+    public bool IconAnimations { get; set; } = true;
+    /// <summary>In Vollbild-Programmen fängt GlassBar keine Tasten ab.</summary>
+    public bool FreeKeysInFullScreen { get; set; } = true;
+    /// <summary>Fortschritt des Titels im Dock, Klick springt.</summary>
+    public bool MusicProgress { get; set; } = true;
+    /// <summary>Kleine Klangwelle neben dem Titel.</summary>
+    public bool MusicWave { get; set; } = true;
     /// <summary>Was gerade läuft (Cover, Titel, Tasten) im Dock.</summary>
     public bool ShowMusic { get; set; } = true;
     public bool ShowWeather { get; set; } = true;
@@ -194,6 +214,35 @@ public class Config
     // ---------- Tastatur und Maus ----------
     /// <summary>Win+1…9 öffnet das Programm an dieser Stelle im Dock (Umschalt: neue Instanz).</summary>
     public bool WinNumberKeys { get; set; } = true;
+    /// <summary>Eigenes Startfenster statt des Windows-Startmenüs (Windows-Taste, Start- und Suchknopf).</summary>
+    public bool OwnStartMenu { get; set; }
+    /// <summary>Im Startfenster angeheftet; null = noch nie geändert, dann wie im Dock.</summary>
+    public List<string>? StartPins { get; set; }
+    /// <summary>Wie oft ein Programm aus dem Startfenster geöffnet wurde (ordnet die Suche).</summary>
+    public Dictionary<string, int> StartUsage { get; set; } = new();
+    /// <summary>Laufender Timer aus der Suche (Ende in UTC); übersteht so einen Neustart.</summary>
+    public DateTime? TimerEnd { get; set; }
+    public TimeSpan TimerLength { get; set; }
+    /// <summary>Win+V zeigt den Zwischenablage-Verlauf von GlassBar statt des Windows-Fensters.</summary>
+    public bool ClipboardHistory { get; set; }
+    /// <summary>Win+A und Klick auf Netzwerk/Lautstärke: Schnelleinstellungen von GlassBar.</summary>
+    public bool OwnQuickSettings { get; set; }
+    /// <summary>In den Schnelleinstellungen auch die Helligkeit externer Monitore regeln.</summary>
+    public bool QuickMonitorBrightness { get; set; }
+    /// <summary>Win+N und Klick auf die Uhr: Benachrichtigungen und Kalender von GlassBar.</summary>
+    public bool OwnCalendar { get; set; }
+    /// <summary>Abonnierte Kalender (.ics) im Kalender von GlassBar.</summary>
+    public List<CalendarFeed> Calendars { get; set; } = new();
+    /// <summary>Neue Windows-Meldungen als Karte über dem Dock: Off, Codes (nur Anmeldecodes) oder All.</summary>
+    public string NotificationCards { get; set; } = "Off";
+    /// <summary>Win+P: Projizieren-Menü von GlassBar.</summary>
+    public bool OwnProjection { get; set; }
+    /// <summary>Lautstärketasten zeigen die Anzeige von GlassBar statt der von Windows.</summary>
+    public bool OwnVolumeDisplay { get; set; }
+    /// <summary>Alt+Tab zeigt den Fensterwechsel von GlassBar.</summary>
+    public bool OwnSwitcher { get; set; }
+    /// <summary>Neue Bildschirmfotos kurz über dem Dock zeigen.</summary>
+    public bool ShowScreenshots { get; set; }
     /// <summary>Mausrad über Musik/Schnelleinstellungen = Lautstärke, über einem Programm = zwischen seinen Fenstern wechseln.</summary>
     public bool WheelActions { get; set; } = true;
 
@@ -215,7 +264,7 @@ public class Config
     {
         var d = new Config();
         foreach (var p in typeof(Config).GetProperties())
-            if (p.CanWrite && !Attribute.IsDefined(p, typeof(System.Text.Json.Serialization.JsonIgnoreAttribute)) && p.Name is not (nameof(Pinned) or nameof(PinnedTrayIcons) or nameof(TrayPromotedImported) or nameof(WindowsPinsSeen) or nameof(NvidiaTrayFix) or nameof(FastStart) or nameof(TaskbarStateBeforeGlassBar) or nameof(TaskbarAutoHideAsked) or nameof(LastSeenVersion) or nameof(MotionMigrated) or nameof(FolderGroups) or nameof(CollapsedRest) or nameof(WallpaperTasks) or nameof(WeatherCity)))
+            if (p.CanWrite && !Attribute.IsDefined(p, typeof(System.Text.Json.Serialization.JsonIgnoreAttribute)) && p.Name is not (nameof(Pinned) or nameof(PinnedTrayIcons) or nameof(TrayPromotedImported) or nameof(WindowsPinsSeen) or nameof(NvidiaTrayFix) or nameof(FastStart) or nameof(TaskbarStateBeforeGlassBar) or nameof(TaskbarAutoHideAsked) or nameof(LastSeenVersion) or nameof(MotionMigrated) or nameof(FolderGroups) or nameof(StartPins) or nameof(StartUsage) or nameof(TimerEnd) or nameof(TimerLength) or nameof(CollapsedRest) or nameof(WallpaperTasks) or nameof(WeatherCity) or nameof(Calendars)))
                 p.SetValue(this, p.GetValue(d));
         Normalize();
     }
@@ -223,6 +272,7 @@ public class Config
     /// <summary>Fehlende neue Werte aus alten Einstellungen übernehmen.</summary>
     private void Normalize()
     {
+        Calendars = Calendars?.Where(c => c?.Url is { Length: > 0 }).ToList() ?? new();
         if (string.IsNullOrEmpty(MusicPlacement)) MusicPlacement = string.IsNullOrEmpty(InfoPlacement) ? "Dock" : InfoPlacement;
         if (string.IsNullOrEmpty(WeatherPlacement)) WeatherPlacement = string.IsNullOrEmpty(InfoPlacement) ? "Dock" : InfoPlacement;
     }

@@ -300,8 +300,7 @@ public sealed class RainGlass : IDisposable
         _sampler = device.CreateSamplerState(new SamplerDescription(Filter.MinMagMipLinear, TextureAddressMode.Clamp));
     }
 
-    private static ReadOnlyMemory<byte> Compile(string src, string profile) =>
-        Compiler.Compile(src, "main", "rain.hlsl", profile, ShaderFlags.OptimizationLevel3);
+    private static ReadOnlyMemory<byte> Compile(string src, string profile) => StillRenderer.Compile(src, profile);
 
     private static BlendDescription MakeBlend(Blend src, Blend dst, BlendOperation op)
     {

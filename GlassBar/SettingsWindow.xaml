@@ -420,6 +420,14 @@
                         </DockPanel>
                         <Border Style="{StaticResource RowLine}"/>
                         <DockPanel Style="{StaticResource Row}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding WallpaperColors}"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                Farben vom Hintergrund
+                                <LineBreak/><Run Text="Glas und Akzentfarbe richten sich nach dem Hintergrund (auch nach dem Windows-Hintergrundbild) statt nach der Glasfarbe oben." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}">
                             <TextBlock DockPanel.Dock="Right" Width="48" TextAlignment="Right" VerticalAlignment="Center"
                                        Text="{Binding DockOpacityNow, StringFormat={}{0:0} %}" Foreground="{StaticResource Sub}"/>
                             <Slider DockPanel.Dock="Right" Style="{StaticResource Slide}" Minimum="0" Maximum="100"
@@ -468,6 +476,14 @@
                         </DockPanel>
                         <Border Style="{StaticResource RowLine}"/>
                         <DockPanel Style="{StaticResource Row}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding IconAnimations}"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                Symbole federn und hüpfen
+                                <LineBreak/><Run Text="Beim Drücken, und nach dem Start, bis das Programm da ist." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}">
                             <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding UseAccentColor}"/>
                             <TextBlock Style="{StaticResource Label}">
                                 Windows-Akzentfarbe nutzen
@@ -486,6 +502,14 @@
                         <DockPanel Style="{StaticResource Row}">
                             <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding ShowStartButton}"/>
                             <TextBlock Text="Startknopf" Style="{StaticResource Label}"/>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding OwnStartMenu}"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                Startmenü und Suche von GlassBar
+                                <LineBreak/><Run Text="Öffnet mit der Windows-Taste, Strg+Esc, Win+S und dem Startknopf statt des Windows-Startmenüs: Programme, Spiele, Einstellungen, Dateien, Rechner und Web." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
                         </DockPanel>
                         <Border Style="{StaticResource RowLine}"/>
                         <StackPanel Margin="0,12,0,12">
@@ -677,6 +701,42 @@
                             <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding ShowQuickSettings}"/>
                             <TextBlock Text="Schnelleinstellungen (WLAN, Lautstärke, Akku)" Style="{StaticResource Label}"/>
                         </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}" IsEnabled="{Binding ShowQuickSettings}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding ShowMicCamera}"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                … mit Hinweis auf Mikrofon und Kamera
+                                <LineBreak/><Run Text="Zeigt ein farbiges Symbol, solange ein Programm sie benutzt. Die Maus darüber nennt das Programm." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding ShowSystemLoad}"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                Auslastung des PCs
+                                <LineBreak/><Run Text="Neben der Uhr. Ein Klick zeigt den Verlauf, die Laufwerke und die Programme mit der größten Last." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}" IsEnabled="{Binding ShowSystemLoad}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding LoadCpu}"/>
+                            <TextBlock Text="… Prozessor" Style="{StaticResource Label}"/>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}" IsEnabled="{Binding ShowSystemLoad}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding LoadMemory}"/>
+                            <TextBlock Text="… Arbeitsspeicher" Style="{StaticResource Label}"/>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}" IsEnabled="{Binding ShowSystemLoad}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding LoadDisk}"/>
+                            <TextBlock Text="… Laufwerke" Style="{StaticResource Label}"/>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}" IsEnabled="{Binding ShowSystemLoad}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding LoadNetwork}"/>
+                            <TextBlock Text="… Netzwerk" Style="{StaticResource Label}"/>
+                        </DockPanel>
                     </StackPanel>
                 </Border>
 
@@ -736,6 +796,22 @@
                             <TextBlock Style="{StaticResource Label}">
                                 Musik: was gerade läuft, mit Cover und Tasten
                                 <LineBreak/><Run Text="Für alles, was in der Windows-Mediensteuerung erscheint (Spotify, Browser …)." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding MusicProgress}"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                Fortschritt des Titels
+                                <LineBreak/><Run Text="Balken unter dem Interpreten. Klicken oder Ziehen springt, wenn der Player es zulässt." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding MusicWave}"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                Klangwelle neben dem Titel
+                                <LineBreak/><Run Text="Bewegt sich mit der Musik." Foreground="{StaticResource Sub}" FontSize="12"/>
                             </TextBlock>
                         </DockPanel>
                         <Border Style="{StaticResource RowLine}"/>
@@ -817,6 +893,14 @@
                         </StackPanel>
                         <Border Style="{StaticResource RowLine}"/>
                         <DockPanel Style="{StaticResource Row}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding ReserveSpace}"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                Platz für das Dock freihalten
+                                <LineBreak/><Run Text="Maximierte Fenster enden über dem Dock, wie bei der Windows-Taskleiste. Nur Vollbild-Programme liegen dann noch darüber." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}">
                             <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding RevealAtEdge}"/>
                             <TextBlock Text="Einblenden, wenn die Maus an den unteren Bildschirmrand fährt" Style="{StaticResource Label}"/>
                         </DockPanel>
@@ -841,7 +925,7 @@
                             <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding SlideAnimation}"/>
                             <TextBlock Style="{StaticResource Label}">
                                 Dock nach unten aus dem Bild fahren und wieder hereinfahren
-                                <LineBreak/><Run Text="Aus: Das Dock verschwindet und erscheint ohne Animation." Foreground="{StaticResource Sub}" FontSize="12"/>
+                                <LineBreak/><Run Text="Aus: Das Dock verschwindet und erscheint ohne Animation. Sind die Animationseffekte in Windows aus, gilt das auch hier." Foreground="{StaticResource Sub}" FontSize="12"/>
                             </TextBlock>
                         </DockPanel>
                         <Border Style="{StaticResource RowLine}"/>
@@ -971,6 +1055,88 @@
                                     TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding FlyoutGap}"/>
                             <TextBlock Text="Abstand von Desktop-Fenster, Vorschau und ausgeblendeten Symbolen zum Dock" Style="{StaticResource Label}"/>
                         </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding OwnQuickSettings}"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                Schnelleinstellungen von GlassBar
+                                <LineBreak/><Run Text="Win+A und der Klick auf Netzwerk und Lautstärke: WLAN, Bluetooth, Ton, Energie, Helligkeit und mehr." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}" IsEnabled="{Binding OwnQuickSettings}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding QuickMonitorBrightness}"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                … mit Helligkeit für externe Monitore
+                                <LineBreak/><Run Text="Regelt den Monitor über das Bildschirmkabel, wenn er das unterstützt. Bei Laptops gibt es den Regler immer." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding OwnCalendar}"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                Kalender und Benachrichtigungen von GlassBar
+                                <LineBreak/><Run Text="Win+N und der Klick auf die Uhr." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <StackPanel Margin="0,12,0,10" IsEnabled="{Binding OwnCalendar}">
+                            <TextBlock TextWrapping="Wrap" Margin="0,0,0,8">
+                                … mit Terminen aus deinen Kalendern
+                                <LineBreak/><Run Text="Adresse des Kalenders im iCal-Format (.ics). Google Kalender: Einstellungen des Kalenders › „Privatadresse im iCal-Format“. Outlook: Kalender veröffentlichen. GlassBar liest nur; die Adresse bleibt auf diesem PC." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                            <StackPanel x:Name="CalendarList"/>
+                            <DockPanel Margin="0,4,0,0">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Button}" Content="Hinzufügen" Click="AddCalendar_Click" Margin="8,0,-8,0"/>
+                                <Grid>
+                                    <Border CornerRadius="6" Background="#18FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1"/>
+                                    <TextBlock x:Name="CalendarHint" Text="https://…" Foreground="#70FFFFFF" FontSize="12" Margin="10,0,0,0"
+                                               VerticalAlignment="Center" IsHitTestVisible="False"/>
+                                    <TextBox x:Name="CalendarBox" Background="Transparent" BorderThickness="0" Foreground="White" CaretBrush="White"
+                                             FontSize="12" Padding="6,7" KeyDown="CalendarUrl_KeyDown" TextChanged="CalendarUrl_TextChanged"/>
+                                </Grid>
+                            </DockPanel>
+                            <TextBlock x:Name="CalendarStatus" Foreground="{StaticResource Sub}" FontSize="12" Margin="2,6,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+                        </StackPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <StackPanel Margin="0,12,0,6">
+                            <TextBlock TextWrapping="Wrap" Margin="0,0,0,10">
+                                Neue Meldungen über dem Dock
+                                <LineBreak/><Run Text="Als Karte über dem Dock. Anmeldecodes lassen sich dort mit einem Klick kopieren. Windows zeigt seine eigene Meldung weiter dazu, außer „Nicht stören“ ist an." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                            <WrapPanel>
+                                <RadioButton Style="{StaticResource Segment}" GroupName="Cards" Content="Aus"
+                                             IsChecked="{Binding NotificationCards, Converter={StaticResource Eq}, ConverterParameter=Off}"/>
+                                <RadioButton Style="{StaticResource Segment}" GroupName="Cards" Content="Nur Anmeldecodes"
+                                             IsChecked="{Binding NotificationCards, Converter={StaticResource Eq}, ConverterParameter=Codes}"/>
+                                <RadioButton Style="{StaticResource Segment}" GroupName="Cards" Content="Alle"
+                                             IsChecked="{Binding NotificationCards, Converter={StaticResource Eq}, ConverterParameter=All}"/>
+                            </WrapPanel>
+                        </StackPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding OwnProjection}"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                Projizieren-Menü von GlassBar
+                                <LineBreak/><Run Text="Win+P: Bildschirm duplizieren, erweitern oder umschalten." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding OwnVolumeDisplay}"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                Lautstärkeanzeige von GlassBar
+                                <LineBreak/><Run Text="Erscheint über dem Dock, wenn du die Lautstärketasten drückst." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding OwnSwitcher}"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                Fensterwechsel von GlassBar
+                                <LineBreak/><Run Text="Alt+Tab zeigt alle offenen Fenster mit Vorschau. 1–9 springt direkt, Entf schließt ein Fenster. Strg+Alt+Tab bleibt bei Windows." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                        </DockPanel>
                     </StackPanel>
                 </Border>
 
@@ -983,6 +1149,30 @@
                             <TextBlock Style="{StaticResource Label}">
                                 Win+1 … 9 öffnet das Programm an dieser Stelle im Dock
                                 <LineBreak/><Run Text="Wie ein Klick aufs Symbol. Mit Umschalt öffnet sich ein neues Fenster." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding FreeKeysInFullScreen}"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                Tastatur in Vollbild-Programmen freigeben
+                                <LineBreak/><Run Text="In Spielen und Videos gehen Alt+Tab, Lautstärke und die übrigen Tasten an Windows und das Spiel. Nur das Startfenster von GlassBar bleibt, wenn es eingeschaltet ist." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding ClipboardHistory}"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                Win+V zeigt den Zwischenablage-Verlauf über dem Dock
+                                <LineBreak/><Run Text="Ersetzt das Windows-Fenster. Tippen sucht, Klick oder Eingabetaste fügt ein, Ziehen gibt weiter. GlassBar speichert selbst nichts, die Einträge kommen aus dem Windows-Verlauf." Foreground="{StaticResource Sub}" FontSize="12"/>
+                            </TextBlock>
+                        </DockPanel>
+                        <Border Style="{StaticResource RowLine}"/>
+                        <DockPanel Style="{StaticResource Row}">
+                            <CheckBox Style="{StaticResource Toggle}" IsChecked="{Binding ShowScreenshots}"/>
+                            <TextBlock Style="{StaticResource Label}">
+                                Bildschirmfotos über dem Dock zeigen
+                                <LineBreak/><Run Text="Nach Win+Druck oder dem Snipping Tool erscheint das Bild kurz: öffnen, kopieren, weiterziehen oder löschen." Foreground="{StaticResource Sub}" FontSize="12"/>
                             </TextBlock>
                         </DockPanel>
                         <Border Style="{StaticResource RowLine}"/>

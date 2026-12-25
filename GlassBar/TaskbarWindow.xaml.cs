@@ -70,8 +70,16 @@ public partial class TaskbarWindow : Window
         SizeChanged += (_, _) => PlaceDock();
         // Ohne Acryl rundet Windows die Ecken nicht: dann das Fenster selbst zuschneiden
         Native.KeepRounded(this, () => Root.CornerRadius.TopLeft);
-        SystemParameters.StaticPropertyChanged += (_, e) => { if (e.PropertyName == nameof(SystemParameters.WorkArea)) PlaceDock(); };
-        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(PlaceDock);
+        System.ComponentModel.PropertyChangedEventHandler workArea = (_, e) => { if (e.PropertyName == nameof(SystemParameters.WorkArea)) PlaceDock(); };
+        EventHandler display = (_, _) => Dispatcher.BeginInvoke(PlaceDock);
+        SystemParameters.StaticPropertyChanged += workArea;
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += display;
+        Closed += (_, _) =>
+        {
+            _isClosed = true;
+            SystemParameters.StaticPropertyChanged -= workArea;
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= display;
+        };
 
         // Automatisch ausblenden, wenn ein Fenster das Dock überdeckt (wie beim Mac);
         // einblenden mit der Windows-Taste oder wenn die Maus an den unteren Rand fährt.
@@ -85,6 +93,7 @@ public partial class TaskbarWindow : Window
             {
                 var h = new WindowInteropHelper(this).Handle;
                 if (h == IntPtr.Zero) return;
+                WindowList.Used(hwnd);
                 // Ein anderes Programm ist nach vorne gekommen: offenes Dock-Menü (z. B. Sprungliste) schließen
                 if (GetWindowThreadProcessId(hwnd, out uint fgPid) != 0 && fgPid != OwnPid) Ui.CloseOpenMenu();
             });
@@ -99,6 +108,49 @@ public partial class TaskbarWindow : Window
             Action<int, bool> number = (i, shift) => Dispatcher.BeginInvoke(() => OpenByNumber(i, shift));
             WinKeyHook.NumberPressed += number;
             Closed += (_, _) => WinKeyHook.NumberPressed -= number;
+            // Windows-Taste: eigenes Startfenster immer auf dem Hauptbildschirm (wie bei Windows). Über den Startknopf
+            // eines Nebenbildschirms geöffnet, schließt die Taste es dort.
+            WinKeyHook.OwnStart = () => App.Config.OwnStartMenu;
+            Action start = () => Dispatcher.BeginInvoke(() => (_startDock ?? this).ToggleStart());
+            WinKeyHook.StartPressed += start;
+            Closed += (_, _) => { WinKeyHook.StartPressed -= start; CloseStart(); };
+            // Win+V: Zwischenablage-Verlauf; das Fenster, in das eingefügt wird, gleich merken
+            WinKeyHook.HandleClipboard = () => App.Config.ClipboardHistory;
+            Action clip = () =>
+            {
+                var fg = GetForegroundWindow();
+                Dispatcher.BeginInvoke(() => (DockOf(fg) ?? this).ToggleClipboard(fg));
+            };
+            WinKeyHook.ClipboardPressed += clip;
+            Closed += (_, _) => WinKeyHook.ClipboardPressed -= clip;
+            // Win+A, Win+N, Win+P; Win+S und Win+Q öffnen dieselbe Suche wie die Windows-Taste
+            WinKeyHook.HandleLetter = vk => vk switch { 0x41 => App.Config.OwnQuickSettings, 0x4E => App.Config.OwnCalendar, 0x51 or 0x53 => App.Config.OwnStartMenu, _ => App.Config.OwnProjection };
+            Action<uint> letter = vk =>
+            {
+                var fg = GetForegroundWindow();
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (vk is 0x51 or 0x53) (_startDock ?? this).ToggleStart();
+                    else (_panelDock ?? DockOf(fg) ?? this).TogglePanel((char)vk);
+                });
+            };
+            WinKeyHook.LetterPressed += letter;
+            WinKeyHook.HandleVolume = () => App.Config.OwnVolumeDisplay;
+            Action<int> volume = dir => Dispatcher.BeginInvoke(() => ChangeVolume(dir));
+            WinKeyHook.VolumePressed += volume;
+            WinKeyHook.HandleSwitch = () => App.Config.OwnSwitcher;
+            Action<int> step = dir => Dispatcher.BeginInvoke(DispatcherPriority.Send, () => SwitchStep(dir));
+            Action<bool> end = go => Dispatcher.BeginInvoke(DispatcherPriority.Send, () => SwitchEnd(go));
+            WinKeyHook.SwitchStep += step;
+            WinKeyHook.SwitchEnd += end;
+            Action<uint> switchKey = vk => Dispatcher.BeginInvoke(DispatcherPriority.Send, () => SwitchKey(vk));
+            WinKeyHook.SwitchKey += switchKey;
+            Closed += (_, _) =>
+            {
+                WinKeyHook.LetterPressed -= letter; WinKeyHook.VolumePressed -= volume; WinKeyHook.SwitchStep -= step; WinKeyHook.SwitchEnd -= end; WinKeyHook.SwitchKey -= switchKey;
+                _panel?.SafeClose(); EndSwitch();
+                if (_volume != null) { _volume.KeepAlive = false; _volume.SafeClose(); _volume = null; }
+            };
             WinKeyHook.Install();
             Closed += (_, _) => WinKeyHook.Uninstall();
             FolderFlyout.PinRequested += p => Model!.AddPin(p);
@@ -125,7 +177,7 @@ public partial class TaskbarWindow : Window
             WindowsPins.Start(Model);
             Closed += (_, _) => WindowsPins.Stop();
         }
-        AppList.ItemsSource = Model.Buttons;
+        StartFitting();
 
         DesktopButton.DataContext = new ShellItem(FolderFlyout.UserDesktop);
         DesktopButton.ToolTip = "Desktop";
@@ -149,10 +201,13 @@ public partial class TaskbarWindow : Window
         _clock.Start();
         Closed += (_, _) =>
         {
+            StopWave();
+            SystemLoad.Remove(OnLoad);
             _autoHide.Stop(); _clock.Stop(); _weatherTimer.Stop(); _hover.Stop();
             _overflowWatch?.Stop(); _trayMenuWatch?.Stop();
             CloseFlyout();
             foreach (var f in _folderCache.Values) { f.KeepAlive = false; f.Close(); }
+            _reserved?.Dispose(); _reserved = null;
             _mouseHook?.Dispose(); _mouseHook = null;
             _nativeAudio?.Dispose(); _nativeAudio = null;
             _native?.Dispose(); _native = null;
@@ -161,6 +216,12 @@ public partial class TaskbarWindow : Window
         ContentRendered += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { StartMusicAndWeather(); if (IsPrimary) StartTrace.Mark("Musik und Wetter"); });
         UpdateClock();
         UpdateStatusIcons();
+        // Lautstärke, Mikrofon und Kamera melden sich selbst
+        Action sound = () => Dispatcher.BeginInvoke(UpdateVolumeGlyph), privacy = () => Dispatcher.BeginInvoke(UpdatePrivacyGlyphs);
+        SoundWatch.Changed += sound;
+        PrivacyWatch.Changed += privacy;
+        Closed += (_, _) => { SoundWatch.Changed -= sound; PrivacyWatch.Changed -= privacy; _media?.Stop(); };
+        ContentRendered += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { SoundWatch.Start(); PrivacyWatch.Start(); UpdateVolumeGlyph(); UpdatePrivacyGlyphs(); if (IsPrimary) StartTimer.Restore(); });
 
         _hover.Tick += (_, _) =>
         {
@@ -238,24 +299,31 @@ public partial class TaskbarWindow : Window
             (clip.Right - clip.Left < screen.Right - screen.Left || clip.Bottom - clip.Top < screen.Bottom - screen.Top);
         if (!hidden && !clipped) return;
 
-        // Vordergrund holen (die Sperre umgehen: an den Eingabe-Thread des Spiels hängen)
-        uint fgThread = GetWindowThreadProcessId(fg, out _), me = GetCurrentThreadId();
-        bool attached = fgThread != me && AttachThreadInput(me, fgThread, true);
-        try
-        {
-            if (!SetForegroundWindow(hwnd))
-            {
-                mouse_event(0x0001 /* MOVE */, 0, 0, 0, UIntPtr.Zero); // eigene Eingabe -> Vordergrund erlaubt
-                SetForegroundWindow(hwnd);
-            }
-        }
-        finally { if (attached) AttachThreadInput(me, fgThread, false); }
+        TakeForeground(hwnd);
 
         ClipCursor(IntPtr.Zero);
         // Maus mitten aufs Dock (über dem Spiel bliebe sie unsichtbar)
         var home = HomeRect(hwnd);
         SetCursorPos((home.Left + home.Right) / 2, (home.Top + home.Bottom) / 2);
         _peekUntil = DateTime.Now.AddSeconds(3);
+    }
+
+    /// <summary>
+    /// Vordergrund holen. Erst auf dem normalen Weg, dann mit eigener Eingabe (danach erlaubt Windows es). Nur wenn beides
+    /// nicht reicht, an den Eingabe-Thread des vorderen Programms hängen: Das kann den Fokus gleich wieder zurückspringen lassen.
+    /// </summary>
+    private static void TakeForeground(IntPtr hwnd)
+    {
+        if (SetForegroundWindow(hwnd) && GetForegroundWindow() == hwnd) return;
+        mouse_event(0x0001 /* MOVE */, 0, 0, 0, UIntPtr.Zero);
+        if (SetForegroundWindow(hwnd) && GetForegroundWindow() == hwnd) return;
+        uint fgThread = GetWindowThreadProcessId(GetForegroundWindow(), out _), me = GetCurrentThreadId();
+        bool attached = fgThread != 0 && fgThread != me && AttachThreadInput(me, fgThread, true);
+        try
+        {
+            SetForegroundWindow(hwnd);
+        }
+        finally { if (attached) AttachThreadInput(me, fgThread, false); }
     }
 
     // ---------- Vordergrund-Wechsel beobachten (offene Dock-Menüs schließen) ----------
@@ -273,6 +341,8 @@ public partial class TaskbarWindow : Window
         // Immer mit der normalen Position des Docks rechnen – auch wenn es gerade unten aus dem Bild gefahren ist
         var dock = HomeRect(hwnd);
 
+        if (IsPrimary) WinKeyHook.PassThrough = App.Config.FreeKeysInFullScreen && WorksInFullScreen();
+
         // 1) Liegt ein Fenster über dem Dock? Geprüft wird die tatsächliche Stapelreihenfolge,
         //    nicht das aktive Fenster – ein Klick auf dem zweiten Monitor ändert also nichts.
         // Nur einmal pro Durchlauf suchen (die Suche geht alle Fenster durch)
@@ -287,8 +357,13 @@ public partial class TaskbarWindow : Window
         {
             // pro Bildschirm: dieses Dock prüft seinen eigenen Bildschirm
             var scr = ScreenPx;
-            bool hidden = top != IntPtr.Zero && (IsZoomed(top) || IsFullScreen(top, scr) || CoversMostOfScreen(top, scr));
-            if (IsPrimary) _native?.Renderer?.SetPaused(hidden);
+            if (IsPrimary && _native?.Renderer is { } renderer)
+            {
+                // Mit freigehaltenem Platz enden maximierte Fenster über dem Dock: dann zählt, was in der Bildmitte liegt
+                var over = !App.Config.ReserveSpace ? top
+                    : TopWindowAtDock(CenterOf(scr)) is { } m && !IsShellWindow(m) ? m : IntPtr.Zero;
+                renderer.SetPaused(over != IntPtr.Zero && (IsZoomed(over) || IsFullScreen(over, scr) || CoversMostOfScreen(over, scr)));
+            }
         }
 
         // 2) Maus am unteren Bildschirmrand oder auf dem Dock / einem offenen Fenster davon -> zeigen
@@ -300,7 +375,7 @@ public partial class TaskbarWindow : Window
         bool atEdge = App.Config.RevealAtEdge && (!fullScreenTop || App.Config.RevealOverFullScreen)
             && p.Y >= screen.Bottom - 2 && p.Y < screen.Bottom && p.X >= screen.Left && p.X < screen.Right;
         bool overDock = _shown && p.X >= dock.Left && p.X <= dock.Right && p.Y >= dock.Top - 4 && p.Y <= dock.Bottom + 8;
-        bool inUse = overDock || _flyout != null || ModernMenu.AnyOpen || Ui.MenuOpen;
+        bool inUse = overDock || _flyout != null || _clipboard != null || _startDock == this || _panelDock == this || ModernMenu.AnyOpen || Ui.MenuOpen;
         if (atEdge || inUse) _peekUntil = DateTime.Now.AddMilliseconds(700);
 
         bool show = !_covered || DateTime.Now < _peekUntil || IsFixed;
@@ -330,6 +405,7 @@ public partial class TaskbarWindow : Window
         if (show == _shown) return;
         _shown = show;
         DockShown[ScreenName] = show;
+        UpdateWave();
         if (!show) Ui.CloseOpenMenu(); // Dock fährt weg: sein Menü mitnehmen
         if (show)
         {
@@ -354,7 +430,7 @@ public partial class TaskbarWindow : Window
     private void SlideFrame(object? sender, EventArgs e)
     {
         // Rausfahren etwas schneller als Hereinfahren; ohne Animation sofort am Ziel
-        bool animate = App.Config.SlideAnimation && !HasScreenBelow();
+        bool animate = App.Config.SlideAnimation && SystemParameters.ClientAreaAnimation && !HasScreenBelow();
         double duration = animate ? Math.Max(1, App.Config.SlideDurationMs) * (_shown ? 1 : 0.8) : 1;
         double t = animate ? Math.Clamp((DateTime.Now - _slideStart).TotalMilliseconds / duration, 0, 1) : 1;
         // Rein: weich abbremsen. Raus: sanft anfahren und beschleunigen.
@@ -660,12 +736,279 @@ public partial class TaskbarWindow : Window
         return System.Windows.Media.Color.FromRgb(c.R, c.G, c.B);
     }
 
+    private bool _isClosed;
+
     /// <summary>Unten mittig auf seinem Bildschirm, mit Abstand zum Rand.</summary>
     private void PlaceDock()
     {
+        if (_isClosed) return; // war beim Schließen noch eingereiht; würde den Platz für das Dock neu reservieren
+        FitApps();
         var s = ScreenDip;
         Left = s.Left + (s.Width - ActualWidth) / 2;
         ApplySlide();
+        UpdateReserved();
+    }
+
+    // ---------- Platz für das Dock freihalten ----------
+    private ReservedSpace? _reserved;
+
+    private void UpdateReserved()
+    {
+        if (!App.Config.ReserveSpace) { _reserved?.Dispose(); _reserved = null; return; }
+        if (ActualHeight < 1) return;
+        _reserved ??= new ReservedSpace();
+        // Über dem Dock so viel Luft wie darunter
+        _reserved.Set(ScreenPx, (int)Math.Round((ActualHeight + 2 * App.Config.BottomMargin) * Native.SystemScale));
+    }
+
+    private static Native.RECT CenterOf(System.Drawing.Rectangle s)
+    {
+        int x = s.Left + s.Width / 2, y = s.Top + s.Height / 2;
+        return new Native.RECT { Left = x - 10, Right = x + 10, Top = y - 10, Bottom = y + 10 };
+    }
+
+    // ---------- Fenster frei über dem Dock (Zwischenablage, Bildschirmfoto) ----------
+    /// <summary>Mitte über dem Dock-Platz – auch wenn das Dock gerade ausgeblendet ist.</summary>
+    private Point AboveDock
+    {
+        get { var s = ScreenDip; return new Point(s.Left + s.Width / 2, s.Bottom - App.Config.BottomMargin - ActualHeight - App.Config.FlyoutGap); }
+    }
+
+    /// <summary>Dock auf dem Bildschirm dieses Fensters.</summary>
+    private static TaskbarWindow? DockOf(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return null;
+        string name = System.Windows.Forms.Screen.FromHandle(hwnd).DeviceName;
+        return App.Instance.Docks.FirstOrDefault(d => d.ScreenName == name);
+    }
+
+    private ClipboardFlyout? _clipboard;
+
+    private void ToggleClipboard(IntPtr target)
+    {
+        if (_clipboard != null) { _clipboard.SafeClose(); return; } // zweites Win+V schließt wieder
+        CloseFlyout();
+        GetWindowThreadProcessId(target, out uint pid);
+        var f = new ClipboardFlyout(pid == OwnPid ? IntPtr.Zero : target) { BottomCenter = AboveDock };
+        _clipboard = f;
+        f.Closed += (_, _) => { if (_clipboard == f) _clipboard = null; };
+        f.ShowAt(Root);
+        TakeForeground(new WindowInteropHelper(f).Handle);
+        f.MakeSticky();
+    }
+
+    // Ein Startfenster für alle Docks (einmal gebaut, dann nur ein- und ausgeblendet)
+    private static StartFlyout? _start;
+    private static TaskbarWindow? _startDock;
+    private static DateTime _startClosedAt;
+
+    /// <summary>Startfenster über diesem Dock öffnen bzw. schließen.</summary>
+    private void ToggleStart()
+    {
+        if (_start is { IsVisible: true })
+        {
+            bool here = _startDock == this;
+            _start.SafeClose();
+            if (here) return;
+        }
+        // Der Klick auf den Startknopf hat es gerade erst geschlossen
+        else if ((DateTime.Now - _startClosedAt).TotalMilliseconds < 200) return;
+        CloseFlyout();
+        _clipboard?.SafeClose();
+        if (_start == null)
+        {
+            _start = new StartFlyout(() => App.Instance.Bar?.Model.Pins.Select(p => p.Path) ?? Array.Empty<string>(), p => App.Instance.Bar?.Model.AddPin(p));
+            _start.Dismissed += () => { _startDock = null; _startClosedAt = DateTime.Now; };
+        }
+        _startDock = this;
+        SetDockShown(true);
+        _start.Height = Math.Min(604, AboveDock.Y - ScreenDip.Top - 8);
+        _start.BottomCenter = AboveDock;
+        _start.ShowAt(Root);
+        _start.ApplyGlass();
+        TakeForeground(new WindowInteropHelper(_start).Handle);
+        _start.MakeSticky();
+    }
+
+    private static void CloseStart()
+    {
+        if (_start == null) return;
+        _start.KeepAlive = false;
+        _start.SafeClose();
+        _start = null;
+        _startDock = null;
+    }
+
+    // ---------- Fenster statt der von Windows: Schnelleinstellungen, Kalender, Projizieren ----------
+    private static FlyoutBase? _panel;
+    private static TaskbarWindow? _panelDock;
+    private static char _panelKey, _panelClosedKey;
+    private static DateTime _panelClosedAt;
+
+    /// <summary>Fenster öffnen bzw. schließen: A = Schnelleinstellungen, N = Kalender, P = Projizieren.</summary>
+    private void TogglePanel(char key)
+    {
+        if (_panel is { } open)
+        {
+            bool same = _panelKey == key;
+            if (same && open is ProjectionFlyout p) { p.Step(1); return; } // Win+P wiederholt = nächster Eintrag
+            open.SafeClose();
+            if (same) return;
+        }
+        // Der Klick auf den Knopf im Dock hat es gerade erst geschlossen
+        else if (key == _panelClosedKey && (DateTime.Now - _panelClosedAt).TotalMilliseconds < 200) return;
+        CloseFlyout();
+        _clipboard?.SafeClose();
+        _start?.SafeClose();
+        FlyoutBase f = key switch
+        {
+            'A' => new QuickFlyout(MonitorFromWindow(new WindowInteropHelper(this).Handle, 2), () => { if (App.Config.OwnProjection) TogglePanel('P'); else Native.WinKey('P'); }),
+            'N' => new CalendarFlyout(AboveDock.Y - ScreenDip.Top - 16),
+            _ => new ProjectionFlyout(),
+        };
+        _panel = f; _panelDock = this; _panelKey = key;
+        if (key == 'N') ToastFlyout.CloseAll(); // dort stehen alle Meldungen
+        f.Closed += (_, _) =>
+        {
+            if (_panel != f) return;
+            _panel = null; _panelDock = null; _panelClosedKey = key; _panelClosedAt = DateTime.Now;
+        };
+        SetDockShown(true);
+        // über dem zugehörigen Knopf, wenn er im Dock liegt; sonst mittig
+        FrameworkElement? anchor = key switch { 'A' => QuickSettingsButton, 'N' => ClockButton, _ => null };
+        if (anchor is not { IsVisible: true }) { anchor = Root; f.BottomCenter = AboveDock; }
+        f.ShowAt(anchor);
+        TakeForeground(new WindowInteropHelper(f).Handle);
+        f.MakeSticky();
+    }
+
+    // ---------- Lautstärkeanzeige ----------
+    private static VolumeFlyout? _volume;
+
+    /// <summary>Lautstärke um eine Stufe (2 %) ändern bzw. stumm schalten und über dem Dock zeigen.</summary>
+    private void ChangeVolume(int dir)
+    {
+        if (dir == 0) Sound.ToggleMute();
+        else if (Sound.Master is { } m) Sound.SetMaster(MathF.Round((m.Volume + dir * 0.02f) * 50) / 50);
+        if (Sound.Master is not { } now) return;
+        _volume ??= new VolumeFlyout();
+        _volume.Update(now.Volume, now.Muted);
+        var dock = DockOf(GetForegroundWindow()) ?? this;
+        _volume.BottomCenter = dock.AboveDock;
+        if (!_volume.IsVisible) { _volume.ShowAt(Root); _volume.ApplyGlass(); }
+    }
+
+    // ---------- Alt+Tab ----------
+    private static SwitcherFlyout? _switcher;
+    private static List<IntPtr>? _switchWindows;
+    private static int _switchIndex;
+    private static DispatcherTimer? _switchDelay;
+
+    private void SwitchStep(int dir)
+    {
+        if (_switchWindows == null)
+        {
+            var fg = GetForegroundWindow();
+            _switchWindows = WindowList.ByUse(fg);
+            _switchIndex = 0;
+            // Kurzes Antippen wechselt sofort, ohne dass das Fenster aufblitzt
+            _switchDelay = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(110) };
+            _switchDelay.Tick += (_, _) => { _switchDelay?.Stop(); ShowSwitcher(); };
+            _switchDelay.Start();
+            // Liegt gerade kein Fenster vorn (Desktop), beginnt es beim ersten statt beim zweiten
+            if (_switchWindows.Count > 0 && _switchWindows[0] != WindowList.GetAncestor(fg, 3) && dir > 0) return;
+        }
+        if (_switcher != null) _switcher.Step(dir);
+        else if (_switchWindows.Count > 0) _switchIndex = (_switchIndex + dir + _switchWindows.Count) % _switchWindows.Count;
+    }
+
+    private void ShowSwitcher()
+    {
+        if (_switchWindows is not { Count: > 0 } windows || _switcher != null) return;
+        var dock = DockOf(GetForegroundWindow()) ?? this;
+        _switcher = new SwitcherFlyout(windows, dock.ScreenDip, w => { EndSwitch(); Activate(w); }, EndSwitch);
+        _switcher.Step(_switchIndex);
+        _switcher.ShowAt(Root);
+    }
+
+    /// <summary>Taste während Alt+Tab. Nach Ziffer oder Eingabe ist schon gewechselt; Alt loszulassen tut dann nichts mehr.</summary>
+    private void SwitchKey(uint vk)
+    {
+        if (_switchWindows == null) return;
+        ShowSwitcher();
+        if (_switcher is not { } s) return;
+        switch (vk)
+        {
+            case 0x25: s.Step(-1); break;
+            case 0x27: s.Step(1); break;
+            case 0x26: s.Row(-1); break;
+            case 0x28: s.Row(1); break;
+            case 0x2E: s.CloseSelected(); break;
+            case 0x0D: SwitchEnd(true); break;
+            default: if (s.SelectNumber((int)(vk & 0x0F))) SwitchEnd(true); break;
+        }
+    }
+
+    private void SwitchEnd(bool go)
+    {
+        var target = _switcher?.Selected ?? (_switchWindows is { Count: > 0 } w ? w[_switchIndex] : IntPtr.Zero);
+        EndSwitch();
+        if (go && target != IntPtr.Zero) Activate(target);
+    }
+
+    private static void EndSwitch()
+    {
+        _switchDelay?.Stop();
+        _switchDelay = null;
+        _switchWindows = null;
+        _switcher?.SafeClose();
+        _switcher = null;
+    }
+
+    private static void Activate(IntPtr window)
+    {
+        WindowList.Restore(window);
+        TakeForeground(window);
+    }
+
+    /// <summary>Kurze Meldung über dem Dock (z. B. Timer abgelaufen).</summary>
+    internal void ShowNotice(string text, double seconds = 20) => new NoticeFlyout(text, seconds) { BottomCenter = AboveDock }.ShowAt(Root);
+
+    /// <summary>Läuft auf diesem Bildschirm vorn ein Spiel oder Video? Dann nichts darüberlegen.</summary>
+    private bool InFullScreen
+    {
+        get
+        {
+            var fg = GetForegroundWindow();
+            GetWindowThreadProcessId(fg, out uint pid);
+            return fg != IntPtr.Zero && pid != OwnPid && IsFullScreen(fg, ScreenPx) && !IsShellWindow(fg) && !MaximizedWithOwnTitle(fg);
+        }
+    }
+
+    /// <summary>Neue Meldung über dem Dock auf dem Bildschirm mit der Maus.</summary>
+    internal static void ShowToast(ToastText t, System.Windows.Media.ImageSource? icon)
+    {
+        string at = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).DeviceName;
+        var dock = App.Instance.Docks.FirstOrDefault(d => d.ScreenName == at) ?? App.Instance.Bar;
+        // In Spielen und Videos und bei offenem Win+N steht die Meldung nur dort
+        if (dock == null || dock.InFullScreen || (_panel != null && _panelKey == 'N')) return;
+        // Liegt an dieser Stelle schon ein Fenster, warten die Karten
+        bool Busy() => (_start is { IsVisible: true } && _startDock == dock) || (_panel != null && _panelDock == dock) || _switcher != null
+            || dock._clipboard != null || dock._screenshot != null || dock._flyout is { Sticky: true };
+        ToastFlyout.Add(t, icon, dock.AboveDock, dock.Root, Busy);
+    }
+
+    private ScreenshotFlyout? _screenshot;
+
+    internal void ShowScreenshot(string path, System.Windows.Media.Imaging.BitmapSource image)
+    {
+        if (InFullScreen) return;
+        _screenshot?.SafeClose();
+        _clipboard?.SafeClose(); // liegt an derselben Stelle
+        var f = new ScreenshotFlyout(path, image) { BottomCenter = AboveDock };
+        _screenshot = f;
+        f.Closed += (_, _) => { if (_screenshot == f) _screenshot = null; };
+        f.ShowAt(Root);
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -708,7 +1051,7 @@ public partial class TaskbarWindow : Window
 
     private void Root_MouseLeave(object sender, MouseEventArgs e)
     {
-        var anim = new System.Windows.Media.Animation.DoubleAnimation(1, TimeSpan.FromMilliseconds(180))
+        var anim = new System.Windows.Media.Animation.DoubleAnimation(1, TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 180 : 0))
         {
             EasingFunction = new System.Windows.Media.Animation.QuadraticEase(),
         };
@@ -744,16 +1087,18 @@ public partial class TaskbarWindow : Window
         OverflowButton.Visibility = Vis(c.ShowTray);
         TrayList.Visibility = Vis(c.ShowTray);
         QuickSettingsButton.Visibility = Vis(c.ShowQuickSettings);
+        UpdateLoad();
+        UpdatePrivacyGlyphs();
         ClockButton.Visibility = Vis(c.ShowClock);
         DateText.Visibility = Vis(c.ShowDate);
         bool left = c.ShowStartButton || c.ShowSearchButton || c.ShowTaskViewButton;
-        bool right = c.ShowTray || c.ShowQuickSettings || c.ShowClock || c.ShowWeather;
+        bool right = c.ShowTray || c.ShowQuickSettings || c.ShowClock || c.ShowWeather || c.ShowSystemLoad;
         Sep1.Visibility = Vis(left);
         Sep2.Visibility = Vis(c.ShowDesktopButton);
         Sep3.Visibility = Vis(right);
         RightArea.Visibility = Vis(right);
         UpdateMusicUi();
-        if (c.ShowWeather && _weatherCity != WeatherService.EffectiveCity()) RefreshWeather();
+        if (c.ShowWeather && _weatherCity != WeatherService.EffectiveCity()) _ = RefreshWeather();
         UpdateWeatherUi();
         UpdateWallpaper();
 
@@ -766,11 +1111,17 @@ public partial class TaskbarWindow : Window
         UpdateClock();
 
         // Glas
-        var hwnd = new WindowInteropHelper(this).Handle;
-        Theme.ApplyGlass(this, hwnd, c.DockOpacityNow);
-        foreach (var f in _folderCache.Values) f.ApplyGlass();
+        ApplyGlass();
 
         PlaceDock();
+    }
+
+    /// <summary>Glas von Dock und offenen Fenstern neu einfärben.</summary>
+    public void ApplyGlass()
+    {
+        Theme.ApplyGlass(this, new WindowInteropHelper(this).Handle, App.Config.DockOpacityNow);
+        foreach (var f in _folderCache.Values) f.ApplyGlass();
+        if (_flyout is { } open && !_folderCache.ContainsValue((open as FolderFlyout)!)) open.ApplyGlass();
     }
 
     private static bool IsFullScreen(IntPtr h) => IsFullScreen(h, System.Windows.Forms.Screen.PrimaryScreen!.Bounds);
@@ -785,6 +1136,19 @@ public partial class TaskbarWindow : Window
         bool hasCaption = (style & 0xC00000) == 0xC00000;
         return !(IsZoomed(h) && hasCaption);
     }
+
+    /// <summary>Wird gerade in einem Vollbild-Programm (Spiel, Video) gearbeitet, egal auf welchem Bildschirm?</summary>
+    private static bool WorksInFullScreen()
+    {
+        var fg = GetForegroundWindow();
+        if (fg == IntPtr.Zero || IsShellWindow(fg)) return false;
+        GetWindowThreadProcessId(fg, out uint pid);
+        if (pid == OwnPid || !IsFullScreen(fg, System.Windows.Forms.Screen.FromHandle(fg).Bounds)) return false;
+        return !MaximizedWithOwnTitle(fg);
+    }
+
+    /// <summary>Maximiertes Programm mit eigener Titelleiste: deckt ohne Windows-Taskleiste auch alles ab, ist aber kein Vollbild.</summary>
+    private static bool MaximizedWithOwnTitle(IntPtr h) => IsZoomed(h) && (GetWindowLongPtr(h, -16).ToInt64() & 0x40000 /* WS_THICKFRAME */) != 0;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hwnd);
 
@@ -823,11 +1187,12 @@ public partial class TaskbarWindow : Window
         _media = new MediaWatcher(Dispatcher);
         _media.PropertyChanged += (_, _) => { UpdateMusicUi(); PushMediaToNative(); };
         _media.TimelineChanged += PushMediaToNative;
+        _media.TimelineChanged += UpdateMusicProgress;
         _ = _media.StartAsync();
 
-        _weatherTimer.Tick += (_, _) => RefreshWeather();
+        _weatherTimer.Tick += (_, _) => _ = RefreshWeather();
         _weatherTimer.Start();
-        RefreshWeather();
+        _ = RefreshWeather();
         // läuft erst nach dem ersten Zeichnen des Docks (siehe Konstruktor), ebenso der Hintergrund
         UpdateWallpaper();
     }
@@ -836,9 +1201,16 @@ public partial class TaskbarWindow : Window
     {
         bool show = App.Config.ShowMusic && MusicInDock && _media is { HasMedia: true };
         MusicPill.Visibility = SepMusic.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        UpdateWave();
         if (!show || _media == null) return;
 
-        MusicTitle.Text = _media.Title;
+        if (MusicTitle.Text != _media.Title)
+        {
+            MusicTitle.Text = _media.Title;
+            ScrollMusicTitle();
+        }
+        MusicPlayer.Visibility = _media.PlayerCount > 1 ? Visibility.Visible : Visibility.Collapsed;
+        MusicPlayer.ToolTip = L.F("Nächster Player ({0} von {1})", _media.PlayerIndex, _media.PlayerCount);
         MusicArtist.Text = _media.Artist;
         MusicPlayGlyph.Text = _media.IsPlaying ? "" : ""; // Pause / Abspielen
         MusicCover.Background = _media.Cover != null
@@ -846,7 +1218,33 @@ public partial class TaskbarWindow : Window
             : Theme.Get("Cover");
         MusicNoCover.Visibility = _media.Cover == null ? Visibility.Visible : Visibility.Collapsed;
         MusicPill.ToolTip = string.IsNullOrEmpty(_media.Artist) ? _media.Title : $"{_media.Title} – {_media.Artist}";
+        UpdateMusicProgress();
     }
+
+    /// <summary>
+    /// Zu langer Titel: einmal durchlaufen lassen – bei jedem neuen Lied und wenn die Maus darüberfährt.
+    /// Dauernd würde das Dock ständig neu zeichnen.
+    /// </summary>
+    private void ScrollMusicTitle()
+    {
+        const double room = 132;
+        MusicTitleShift.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, null);
+        MusicTitle.Width = double.NaN;
+        MusicTitle.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double over = MusicTitle.DesiredSize.Width - room;
+        if (over <= 1 || !SystemParameters.ClientAreaAnimation) { MusicTitle.Width = room; return; }
+        int run = ++_titleRun;
+        double run1 = 1.2 + over / 35; // Sekunden: erst kurz stehen, dann etwa 35 Punkte je Sekunde
+        var a = new System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
+        void Key(double x, double at) => a.KeyFrames.Add(new System.Windows.Media.Animation.LinearDoubleKeyFrame(x, System.Windows.Media.Animation.KeyTime.FromTimeSpan(TimeSpan.FromSeconds(at))));
+        Key(0, 1.2); Key(-over, run1); Key(-over, run1 + 1.2); Key(0, run1 + 1.7);
+        a.Completed += (_, _) => { if (run == _titleRun) MusicTitle.Width = room; }; // danach wieder mit „…“
+        MusicTitleShift.BeginAnimation(System.Windows.Media.TranslateTransform.XProperty, a);
+    }
+    private int _titleRun;
+
+    private void MusicTitle_MouseEnter(object s, MouseEventArgs e) => ScrollMusicTitle();
+    private void MusicPlayer_Click(object s, MouseButtonEventArgs e) { e.Handled = true; _media?.NextPlayer(); }
 
     // ---------- Hintergrund „Still“ (nativ) ----------
     private DesktopMouseHook? _mouseHook;
@@ -1008,7 +1406,7 @@ public partial class TaskbarWindow : Window
     private void MusicNext_Click(object s, MouseButtonEventArgs e) { e.Handled = true; _media?.Next(); }
     private void MusicPrev_Click(object s, MouseButtonEventArgs e) { e.Handled = true; _media?.Previous(); }
 
-    private async void RefreshWeather()
+    private async Task RefreshWeather()
     {
         if (!App.Config.ShowWeather || _weatherLoading) return;
         _weatherLoading = true;
@@ -1033,7 +1431,7 @@ public partial class TaskbarWindow : Window
                 $"{_weather.Place}: {_weather.Description}, {Math.Round(_weather.Temperature)}°\n" +
                 L.F("Gefühlt {0}° · H {1}° · T {2}°", Math.Round(_weather.FeelsLike), Math.Round(_weather.High), Math.Round(_weather.Low)) + "\n" +
                 L.F("Regenwahrscheinlichkeit {0} %", _weather.RainChance) + "\n" +
-                L.F("Aktualisiert {0} · Klicken zum Aktualisieren", _weather.UpdatedAt.ToString("t", L.Culture));
+                L.F("Aktualisiert {0} · Klick zeigt die nächsten Tage", _weather.UpdatedAt.ToString("t", L.Culture));
         }
         else
         {
@@ -1044,7 +1442,26 @@ public partial class TaskbarWindow : Window
         }
     }
 
-    private void Weather_Click(object s, MouseButtonEventArgs e) => RefreshWeather();
+    private void Weather_Click(object s, MouseButtonEventArgs e) =>
+        ToggleFlyout("weather", WeatherButton, () => new WeatherFlyout(_weather, RefreshWeather));
+
+    // ---------- Auslastung ----------
+    private bool _showsLoad;
+
+    private void UpdateLoad()
+    {
+        var c = App.Config;
+        bool show = c.ShowSystemLoad && !_isClosed && (c.LoadCpu || c.LoadMemory || c.LoadDisk || c.LoadNetwork);
+        LoadValues.Choose(c);
+        LoadButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show == _showsLoad) return;
+        _showsLoad = show;
+        if (show) SystemLoad.Add(OnLoad); else SystemLoad.Remove(OnLoad);
+    }
+
+    private void OnLoad(LoadSample s) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () => LoadValues.Show(s));
+
+    private void Load_Click(object s, MouseButtonEventArgs e) => ToggleFlyout("load", LoadButton, () => new LoadFlyout());
 
     private void UpdateClock()
     {
@@ -1052,9 +1469,29 @@ public partial class TaskbarWindow : Window
         // Uhrzeit, Datum und Tooltip in der Sprache der Oberfläche (24h bei Deutsch, wie Windows bei Englisch)
         TimeText.Text = L.En ? now.ToString(App.Config.ShowSeconds ? "T" : "t", L.Culture) : now.ToString(App.Config.ShowSeconds ? "HH:mm:ss" : "HH:mm");
         DateText.Text = L.En ? now.ToString("d", L.Culture) : now.ToString("dd.MM.yyyy");
-        ClockButton.ToolTip = now.ToString(L.En ? "D" : "dddd, d. MMMM yyyy", L.Culture);
+        string next = CalendarStore.NextText();
+        ClockButton.ToolTip = now.ToString(L.En ? "D" : "dddd, d. MMMM yyyy", L.Culture) + (next.Length > 0 ? "\n" + next : "");
+        if (MusicPill.Visibility == Visibility.Visible) UpdateMusicProgress();
         if (++_tick % 10 == 0) UpdateStatusIcons();
         if (_tick % 5 == 1) RemoveDeadTrayIcons();
+    }
+
+    private void UpdateVolumeGlyph()
+    {
+        var s = SoundWatch.State;
+        VolumeGlyph.Text = s is { } v ? SoundWatch.Glyph(v.Volume, v.Muted) : "\uE74F";
+        VolumeGlyph.ToolTip = s is not { } n ? L.T("Kein Ausgabegerät") : n.Muted ? L.T("Stumm") : L.F("Lautstärke: {0} %", Math.Round(n.Volume * 100));
+    }
+
+    private void UpdatePrivacyGlyphs()
+    {
+        void Show(TextBlock glyph, string text, IReadOnlyList<string> apps)
+        {
+            glyph.Visibility = App.Config.ShowMicCamera && apps.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            glyph.ToolTip = L.F(text, string.Join(", ", apps));
+        }
+        Show(MicGlyph, "Mikrofon wird benutzt: {0}", PrivacyWatch.Microphone);
+        Show(CameraGlyph, "Kamera wird benutzt: {0}", PrivacyWatch.Camera);
     }
 
     private void UpdateStatusIcons()
@@ -1087,15 +1524,20 @@ public partial class TaskbarWindow : Window
     // ---------- Systemknöpfe ----------
     private void Start_Click(object s, MouseButtonEventArgs e)
     {
+        if (App.Config.OwnStartMenu) { ToggleStart(); return; }
         // Nebenbildschirm: Startmenü dort öffnen (die Windows-Taste öffnet es immer auf dem Hauptbildschirm)
         if (!IsPrimary && StartMenu.Toggle(MonitorFromWindow(new WindowInteropHelper(this).Handle, 2))) return;
         Native.WinKey();
     }
     private void Start_RightClick(object s, MouseButtonEventArgs e) { e.Handled = true; Native.WinKey('X'); }
-    private void Search_Click(object s, MouseButtonEventArgs e) => Native.WinKey('S');
+    private void Search_Click(object s, MouseButtonEventArgs e)
+    {
+        if (App.Config.OwnStartMenu) ToggleStart(); // Suche und Start sind dort ein Fenster
+        else Native.WinKey('S');
+    }
     private void TaskView_Click(object s, MouseButtonEventArgs e) => Native.WinKey('\t');
-    private void QuickSettings_Click(object s, MouseButtonEventArgs e) => Native.WinKey('A');
-    private void Clock_Click(object s, MouseButtonEventArgs e) => Native.WinKey('N');
+    private void QuickSettings_Click(object s, MouseButtonEventArgs e) { if (App.Config.OwnQuickSettings) TogglePanel('A'); else Native.WinKey('A'); }
+    private void Clock_Click(object s, MouseButtonEventArgs e) { if (App.Config.OwnCalendar) TogglePanel('N'); else Native.WinKey('N'); }
     private void ShowDesktop_Click(object s, MouseButtonEventArgs e) => Native.WinKey('D');
 
     // ---------- Aufklapp-Fenster ----------
@@ -1209,6 +1651,7 @@ public partial class TaskbarWindow : Window
     {
         if (Ctx<AppButton>(s) is not { } b) return;
         var el = (FrameworkElement)s;
+        if (InDock(el) != el) return; // im „Mehr“-Fenster: eine Vorschau würde es schließen
         if (b.IsFolder && App.Config.HoverOpensFolders)
             BeginHover("folder:" + b.Key, el, () => FolderCache(b.Pin!.Target));
         else if (b.IsRunning && !b.IsFolder && App.Config.WindowPreviews)
@@ -1220,7 +1663,7 @@ public partial class TaskbarWindow : Window
         }
     }
 
-    private void App_MouseLeave(object s, MouseEventArgs e) => EndHover();
+    private void App_MouseLeave(object s, MouseEventArgs e) { if (InDock((FrameworkElement)s) == s) EndHover(); }
 
     private void App_MouseDown(object s, MouseButtonEventArgs e)
     {
@@ -1238,8 +1681,11 @@ public partial class TaskbarWindow : Window
         _dragStart = null;
         _dragButton = null;
         _justDragged = true;
+        ReleaseSlot();
+        // Aus dem „Mehr“-Fenster: das schließt gleich, darum zieht das Dock
+        DependencyObject source = InDock((FrameworkElement)s) == s ? (DependencyObject)s : this;
         CloseFlyout();
-        DragDrop.DoDragDrop((DependencyObject)s, new DataObject(DragFormat, b), DragDropEffects.Move);
+        DragDrop.DoDragDrop(source, new DataObject(DragFormat, b), DragDropEffects.Move);
     }
 
     private void App_MouseUp(object s, MouseButtonEventArgs e)
@@ -1259,7 +1705,7 @@ public partial class TaskbarWindow : Window
                 return;
 
             case MouseButton.Left when b.IsFolder:
-                ToggleFlyout("folder:" + b.Key, el, () => FolderCache(b.Pin!.Target));
+                ToggleFlyout("folder:" + b.Key, InDock(el), () => FolderCache(b.Pin!.Target));
                 return;
 
             case MouseButton.Left:
@@ -1285,7 +1731,7 @@ public partial class TaskbarWindow : Window
         var wins = b.Windows;
         if (wins.Count == 0)
         {
-            if (b.LaunchPath is { } path) Native.Launch(path);
+            NewInstance(b);
             return;
         }
         if (wins.Count == 1)
@@ -1302,7 +1748,9 @@ public partial class TaskbarWindow : Window
 
     private static void NewInstance(AppButton b)
     {
-        if (b.LaunchPath is { } path) Native.Launch(path);
+        if (b.LaunchPath is not { } path) return;
+        int before = WindowsOf(b);
+        if (Native.Launch(path)) Bounce(b, before);
     }
 
     /// <summary>
@@ -1328,6 +1776,7 @@ public partial class TaskbarWindow : Window
     {
         if (!App.Config.WheelActions) return;
         e.Handled = true;
+        if (App.Config.OwnVolumeDisplay) { ChangeVolume(Math.Sign(e.Delta)); return; }
         byte key = e.Delta > 0 ? (byte)0xAF /* VK_VOLUME_UP */ : (byte)0xAE /* VK_VOLUME_DOWN */;
         WinKeyHook.Send(key, up: false);
         WinKeyHook.Send(key, up: true);
@@ -1367,7 +1816,7 @@ public partial class TaskbarWindow : Window
         MusicVolume.Visibility = Visibility.Visible;
         MusicVolumeText.Text = text;
         MusicVolumeScale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty,
-            new System.Windows.Media.Animation.DoubleAnimation(fraction, TimeSpan.FromMilliseconds(120))
+            new System.Windows.Media.Animation.DoubleAnimation(fraction, TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? 120 : 0))
             { EasingFunction = new System.Windows.Media.Animation.QuadraticEase() });
         _volumeFlash.Stop();
         _volumeFlash.Start();
@@ -1472,6 +1921,8 @@ public partial class TaskbarWindow : Window
             items.Add(("Im Explorer öffnen", "", () => Native.Launch(b.Pin!.Path), true));
         else if (b.LaunchPath != null)
             items.Add((b.IsRunning ? "Neues Fenster" : "Öffnen", "", () => NewInstance(b), true));
+        if (AdminPath(b) is { } admin)
+            items.Add(("Als Administrator ausführen", "\uE7EF", () => Ui.RunAsAdmin(admin), true));
 
         if (b.Pin != null)
         {
@@ -1488,8 +1939,31 @@ public partial class TaskbarWindow : Window
             items.Add(null);
             items.Add((b.WindowCount > 1 ? "Alle Fenster schließen" : "Fenster schließen", "",
                 () => { foreach (var w in b.Windows.ToList()) w.Close(); }, true));
+            if (TaskEnd.Processes(b.Windows.Select(w => w.Handle)).Count > 0)
+                items.Add(("Task beenden …", "\uE71A", () => AskEndTask(b), true));
         }
         return items;
+    }
+
+    /// <summary>Programmdatei oder Verknüpfung darauf; null bei Store-Apps, Steam-Spielen und Ähnlichem.</summary>
+    private static string? AdminPath(AppButton b) =>
+        !b.IsFolder && b.PackagedAumid == null && b.LaunchPath is { } p && !PackagedApps.IsShellPath(p) && File.Exists(p)
+        && b.ExecutablePath is { } exe && exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? p : null;
+
+    /// <summary>Beenden ohne Speichern: erst nach einem zweiten Klick.</summary>
+    private void AskEndTask(AppButton b)
+    {
+        string name = b.Title;
+        var pids = TaskEnd.Processes(b.Windows.Select(w => w.Handle));
+        ModernMenu.ShowAtCursor(null, new List<MenuEntry>
+        {
+            new(L.T("Nicht Gespeichertes geht verloren"), Enabled: false),
+            new(L.F("„{0}“ sofort beenden", name), "\uE71A", () =>
+            {
+                if (!TaskEnd.Kill(pids)) ShowNotice(L.F("„{0}“ läuft als Administrator und lässt sich nur im Task-Manager beenden.", name), 8);
+            }),
+            new(L.T("Abbrechen"), "\uE711", () => { }),
+        });
     }
 
     // ---------- Ziehen & Ablegen ----------

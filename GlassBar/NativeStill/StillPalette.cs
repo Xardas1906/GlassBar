@@ -262,7 +262,7 @@ public sealed class StillPalette
         return new Vector3((n >> 16 & 255) / 255f, (n >> 8 & 255) / 255f, (n & 255) / 255f);
     }
 
-    private static (float h, float s, float l) Rgb2Hsl(Vector3 c)
+    internal static (float h, float s, float l) Rgb2Hsl(Vector3 c)
     {
         float r = c.X, g = c.Y, b = c.Z;
         float max = MathF.Max(r, MathF.Max(g, b)), min = MathF.Min(r, MathF.Min(g, b)), l = (max + min) / 2;
@@ -276,7 +276,7 @@ public sealed class StillPalette
         return (h / 6, s, l);
     }
 
-    private static Vector3 Hsl2Rgb(float h, float s, float l)
+    internal static Vector3 Hsl2Rgb(float h, float s, float l)
     {
         h = ((h % 1) + 1) % 1;
         if (s == 0) return new Vector3(l);
@@ -341,7 +341,7 @@ public sealed class StillPalette
     /// Die drei kräftigsten, deutlich verschiedenen Farbtöne des Covers, nach Buntheit gewichtet –
     /// so kann ein kleines leuchtendes Detail eine große graue Fläche schlagen. Null bei einfarbigem Cover.
     /// </summary>
-    private static Vector3[]? ExtractColors(byte[] bgra, int width, int height)
+    internal static Vector3[]? ExtractColors(byte[] bgra, int width, int height)
     {
         if (width <= 0 || height <= 0 || bgra.Length < (long)width * height * 4) return null;
 

@@ -56,25 +56,161 @@ public class MediaWatcher : INotifyPropertyChanged
         try
         {
             _manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
-            _manager.CurrentSessionChanged += (_, _) => _ui.BeginInvoke(() => Hook(_manager.GetCurrentSession()));
-            Hook(_manager.GetCurrentSession());
+            if (_stopped) return;
+            _manager.CurrentSessionChanged += OnCurrentChanged;
+            _manager.SessionsChanged += OnSessionsChanged;
+            ChosenChanged += Pick;
+            WatchPlayers();
+            Pick();
         }
         catch { /* Mediensteuerung nicht verfügbar */ }
     }
 
-    private void Hook(GlobalSystemMediaTransportControlsSession? s)
+    // ---------- Mehrere Player ----------
+    // Die Wahl gilt für alle Docks und den Hintergrund, solange der gewählte Player da ist
+    private static string? _chosen;
+    private static event Action? ChosenChanged;
+
+    /// <summary>Wie viele Player gerade etwas abspielen oder angehalten haben, und welcher davon gezeigt wird (ab 1).</summary>
+    public int PlayerCount { get; private set; }
+    public int PlayerIndex { get; private set; }
+
+    private static readonly HashSet<string> Silent = new(); // gewählt, hatte aber nichts zu zeigen
+    private readonly List<GlobalSystemMediaTransportControlsSession> _all = new();
+    private bool _stopped;
+
+    /// <summary>Beim Schließen des Docks: keine Meldungen mehr.</summary>
+    public void Stop()
     {
-        if (_session != null)
+        _stopped = true;
+        ChosenChanged -= Pick;
+        _drop?.Stop();
+        try
+        {
+            if (_manager != null)
+            {
+                _manager.CurrentSessionChanged -= OnCurrentChanged;
+                _manager.SessionsChanged -= OnSessionsChanged;
+            }
+            foreach (var s in _all) s.PlaybackInfoChanged -= OnAnyPlayback;
+            Unhook();
+        }
+        catch { } // Player schon beendet
+        _all.Clear();
+        _session = null;
+        _version++; // laufende Abfragen verwerfen
+    }
+
+    private void OnCurrentChanged(GlobalSystemMediaTransportControlsSessionManager m, object e) => _ui.BeginInvoke(Pick);
+    private void OnSessionsChanged(GlobalSystemMediaTransportControlsSessionManager m, object e) => _ui.BeginInvoke(() => { Silent.Clear(); WatchPlayers(); Pick(); });
+
+    /// <summary>Auch auf die nicht gezeigten Player achten: Der Wechselknopf hängt davon ab, wie viele spielen.</summary>
+    private void WatchPlayers()
+    {
+        if (_stopped || _manager == null) return;
+        foreach (var s in _all) try { s.PlaybackInfoChanged -= OnAnyPlayback; } catch { }
+        _all.Clear();
+        try { foreach (var s in _manager.GetSessions()) { s.PlaybackInfoChanged += OnAnyPlayback; _all.Add(s); } } catch { }
+    }
+
+    private void OnAnyPlayback(GlobalSystemMediaTransportControlsSession s, object e) => _ui.BeginInvoke(() =>
+    {
+        if (_stopped) return;
+        try { Silent.Remove(s.SourceAppUserModelId); } catch { }
+        if (CountPlayers()) Raise();
+    });
+
+    private bool CountPlayers()
+    {
+        var all = Players();
+        int index = all.IndexOf(App) + 1;
+        if (all.Count == PlayerCount && index == PlayerIndex) return false;
+        PlayerCount = all.Count;
+        PlayerIndex = index;
+        return true;
+    }
+
+    private void Pick()
+    {
+        if (_manager == null || _stopped) return;
+        try
+        {
+            GlobalSystemMediaTransportControlsSession? s = null;
+            if (_chosen != null) s = _manager.GetSessions().FirstOrDefault(x => x.SourceAppUserModelId == _chosen);
+            if (s == null) { _chosen = null; s = _manager.GetCurrentSession(); }
+            Hook(s);
+        }
+        catch { } // Player gerade beendet
+    }
+
+    private DispatcherTimer? _drop;
+
+    /// <summary>Der gewählte Player hat nichts mehr zu zeigen: nach kurzer Zeit (Liedwechsel) wieder dem von Windows folgen.</summary>
+    private void DropChoiceSoon()
+    {
+        if (_drop != null) return;
+        string? was = _chosen;
+        _drop = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+        _drop.Tick += (_, _) =>
+        {
+            _drop?.Stop();
+            _drop = null;
+            if (_stopped || HasMedia || was == null || _chosen != was) return;
+            Silent.Add(was);
+            _chosen = null;
+            ChosenChanged?.Invoke();
+        };
+        _drop.Start();
+    }
+
+    private List<string> Players()
+    {
+        try
+        {
+            return _manager == null ? new() : _manager.GetSessions()
+                .Where(s => s.GetPlaybackInfo().PlaybackStatus is GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing or GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused)
+                .Select(s => s.SourceAppUserModelId).Where(id => !Silent.Contains(id)).Distinct().ToList();
+        }
+        catch { return new(); }
+    }
+
+    /// <summary>Den nächsten Player zeigen und steuern.</summary>
+    public void NextPlayer()
+    {
+        var all = Players();
+        if (all.Count < 2) return;
+        _chosen = all[(all.IndexOf(_session?.SourceAppUserModelId ?? "") + 1) % all.Count];
+        ChosenChanged?.Invoke();
+    }
+
+    private string? _sessionApp;
+
+    private void Unhook()
+    {
+        if (_session == null) return;
+        try
         {
             _session.MediaPropertiesChanged -= OnChanged;
             _session.PlaybackInfoChanged -= OnChanged;
             _session.TimelinePropertiesChanged -= OnTimeline;
         }
+        catch { } // Player schon beendet
+    }
+
+    private void Hook(GlobalSystemMediaTransportControlsSession? s)
+    {
+        Unhook();
         _session = s;
-        ResetSeek();
-        CanSeek = false;
-        _wasPlaying = null;
-        _playingSince = DateTime.MinValue;
+        // Dieselbe App kann eine neue Sitzung haben, darum immer neu anmelden – zurücksetzen nur bei einer anderen
+        string? app = s?.SourceAppUserModelId;
+        if (app == null || app != _sessionApp)
+        {
+            ResetSeek();
+            CanSeek = false;
+            _wasPlaying = null;
+            _playingSince = DateTime.MinValue;
+        }
+        _sessionApp = app;
         if (_session != null)
         {
             _session.MediaPropertiesChanged += OnChanged;
@@ -184,12 +320,15 @@ public class MediaWatcher : INotifyPropertyChanged
                        info.PlaybackStatus is GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing
                                            or GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused;
             App = s.SourceAppUserModelId ?? "";
+            CountPlayers();
         }
         catch
         {
+            if (v != _version) return; // betraf den vorigen Player
             HasMedia = false;
             CanSeek = false;
         }
+        if (!HasMedia && _chosen != null) DropChoiceSoon();
         Raise();
     }
 

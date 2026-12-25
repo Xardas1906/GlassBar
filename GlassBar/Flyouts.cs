@@ -119,6 +119,17 @@ public class FlyoutBase : Window
     public void AnchorLeft() { if (!Sticky) _closeTimer.Start(); }
     public void CancelClose() => _closeTimer.Stop();
 
+    /// <summary>Menü am Mauszeiger; dieses Fenster bleibt solange offen.</summary>
+    protected void ShowMenu(List<MenuEntry> entries)
+    {
+        SuppressClose = true;
+        ModernMenu.ShowAtCursor(null, entries, () =>
+        {
+            SuppressClose = false;
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (IsVisible && !IsActive) SafeClose(); });
+        });
+    }
+
     public void MakeSticky()
     {
         Sticky = true;
@@ -126,8 +137,17 @@ public class FlyoutBase : Window
         Activate();
     }
 
+    /// <summary>Fester Platz statt über einem Knopf: Mitte der Unterkante (WPF-Einheiten).</summary>
+    public Point? BottomCenter { get; set; }
+
     protected void Reposition()
     {
+        if (BottomCenter is { } c)
+        {
+            Left = c.X - ActualWidth / 2;
+            Top = c.Y - ActualHeight;
+            return;
+        }
         if (Anchor == null || PresentationSource.FromVisual(Anchor) is not { CompositionTarget: { } ct }) return;
         var m = ct.TransformFromDevice;
         var tl = m.Transform(Anchor.PointToScreen(new Point(0, 0)));
@@ -161,8 +181,20 @@ public class PreviewFlyout : FlyoutBase
         Closed += (_, _) =>
         {
             app.Windows.CollectionChanged -= OnWindowsChanged;
+            _drag?.Dispose(); _drag = null;
             Unregister();
         };
+    }
+
+    private Point? _press;
+    private WindowDrag? _drag;
+
+    private void EndDrag()
+    {
+        _drag?.Dispose();
+        _drag = null;
+        SuppressClose = false;
+        if (!IsMouseOver) AnchorLeft(); // nach einem Abbruch wieder normal schließen
     }
 
     private void OnWindowsChanged(object? s, NotifyCollectionChangedEventArgs e)
@@ -232,8 +264,31 @@ public class PreviewFlyout : FlyoutBase
             var normalBg = card.Background;
             card.MouseEnter += (_, _) => { card.Background = Theme.Get("Pressed"); close.Visibility = Visibility.Visible; };
             card.MouseLeave += (_, _) => { card.Background = normalBg; close.Visibility = Visibility.Hidden; };
+            // Herausziehen: Fenster auf einen anderen Bildschirm bringen
+            card.MouseLeftButtonDown += (_, e) => _press = close.IsMouseOver ? null : e.GetPosition(this);
+            card.MouseMove += (_, e) =>
+            {
+                if (_drag != null) { _drag.Move(); return; }
+                if (_press is not { } start || e.LeftButton != MouseButtonState.Pressed) return;
+                var d = e.GetPosition(this) - start;
+                if (Math.Abs(d.X) < 8 && Math.Abs(d.Y) < 8) return;
+                _press = null;
+                if (!card.CaptureMouse()) return;
+                SuppressClose = true;
+                _drag = new WindowDrag(w.Handle);
+            };
+            card.LostMouseCapture += (_, _) => EndDrag();
             card.MouseUp += (_, e) =>
             {
+                _press = null;
+                if (_drag is { } drag)
+                {
+                    if (e.ChangedButton != MouseButton.Left) return;
+                    bool moved = drag.Drop();
+                    card.ReleaseMouseCapture(); // räumt über LostMouseCapture auf
+                    if (moved) { w.BringToFront(); SafeClose(); }
+                    return;
+                }
                 if (e.ChangedButton == MouseButton.Left) { w.BringToFront(); SafeClose(); }
                 else if (e.ChangedButton == MouseButton.Middle) w.Close();
             };
