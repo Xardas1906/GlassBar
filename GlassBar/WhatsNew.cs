@@ -17,6 +17,15 @@ internal static class WhatsNew
     /// <summary>Neueste zuerst. Kurz halten: das, was man sonst nicht entdeckt.</summary>
     private static readonly Note[] Notes =
     {
+        new("1.7.2",
+            new[]
+            {
+                "Startmenü von GlassBar: Angeheftetes lässt sich mit der Maus in die gewünschte Reihenfolge ziehen. Im Rechtsklick-Menü gibt es dazu „Ganz nach vorn“.",
+            },
+            new[]
+            {
+                "GlassBar's Start menu: drag pinned items into the order you want. The right-click menu also offers “Move to front”.",
+            }),
         new("1.7.1",
             new[]
             {

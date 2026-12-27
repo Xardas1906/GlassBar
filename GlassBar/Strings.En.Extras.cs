@@ -148,6 +148,7 @@ public static partial class Strings
         ["Adresse öffnen"] = "Open address",
         ["Einstellung"] = "Setting",
         ["Von Start lösen"] = "Unpin from Start",
+        ["Ganz nach vorn"] = "Move to front",
         ["An Start anheften"] = "Pin to Start",
         ["Deinstallieren …"] = "Uninstall…",
         ["Konto"] = "Account",

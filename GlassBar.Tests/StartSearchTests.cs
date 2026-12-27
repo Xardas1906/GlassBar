@@ -81,4 +81,37 @@ public class StartSearchTests
     public void SteamDateiLesen() =>
         Assert.Equal(new[] { @"C:\Program Files (x86)\Steam", @"D:\Spiele" },
             StartApps.VdfValues("\"0\" { \"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\" } \"1\" { \"path\" \"D:\\\\Spiele\" }", "path"));
+
+    // 8 Kacheln zu 100 × 88 in 6 Spalten: zwei in der zweiten Zeile
+    [Theory]
+    [InlineData(50, 40, 0)]
+    [InlineData(250, 40, 2)]
+    [InlineData(150, 130, 7)]
+    [InlineData(550, 130, 7)]   // leerer Platz: der letzte
+    [InlineData(-30, -200, 0)]
+    [InlineData(900, 20, 5)]
+    [InlineData(50, 2000, 6)]
+    public void PlatzUnterDerMaus(double x, double y, int slot) => Assert.Equal(slot, StartPins.Slot(x, y, 6, 100, 88, 8));
+
+    [Theory]
+    [InlineData(0, 2, "bcad")]
+    [InlineData(3, 0, "dabc")]
+    [InlineData(1, 1, "abcd")]
+    [InlineData(0, 3, "bcda")]
+    public void AngeheftetesVerschieben(int from, int to, string expected)
+    {
+        var l = "abcd".ToList();
+        StartPins.Move(l, from, to);
+        Assert.Equal(expected, string.Concat(l));
+    }
+
+    [Fact]
+    public void JederPlatzLiegtUnterSeinerMitte()
+    {
+        for (int i = 0; i < 8; i++)
+        {
+            var p = StartPins.Place(i, 6, 100, 88);
+            Assert.Equal(i, StartPins.Slot(p.X + 50, p.Y + 44, 6, 100, 88, 8));
+        }
+    }
 }

@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
@@ -78,7 +79,7 @@ internal sealed class StartFlyout : FlyoutBase
     {
         _homeStale = true;
         // nicht unter der Maus umbauen: nur, wenn das Fenster zu ist oder noch leer war
-        if (!IsVisible || _home.Children.Count == 0 || _nav.Count < 12) BuildHome();
+        if (_drag == null && (!IsVisible || _home.Children.Count == 0 || _nav.Count < 12)) BuildHome();
     });
 
     private void Opened()
@@ -113,7 +114,7 @@ internal sealed class StartFlyout : FlyoutBase
         _homeStale = false;
         _home.Children.Clear();
         var pins = Pinned();
-        if (pins.Count > 0) { _home.Children.Add(Section(L.T("Angeheftet"))); _home.Children.Add(Tiles(pins)); }
+        if (pins.Count > 0) { _home.Children.Add(Section(L.T("Angeheftet"))); _home.Children.Add(Tiles(pins, movable: true)); }
         if (StartApps.Recent.Count > 0)
         {
             _home.Children.Add(Section(L.T("Zuletzt")));
@@ -146,7 +147,19 @@ internal sealed class StartFlyout : FlyoutBase
         return t;
     }
 
-    private UIElement Tiles(IEnumerable<StartItem> items)
+    /// <summary>Neue Reihenfolge des Angehefteten merken.</summary>
+    private void SavePins(List<string> paths)
+    {
+        // Was gerade nicht zu finden ist (etwa auf einem abgezogenen Laufwerk), bleibt hinten in der Liste
+        if (App.Config.StartPins is { } old) paths.AddRange(old.Where(p => Resolve(p) == null));
+        App.Config.StartPins = paths;
+        App.Config.Save();
+        BuildHome();
+    }
+
+    private const double TileHeight = 88;
+
+    private UIElement Tiles(IEnumerable<StartItem> items, bool movable = false)
     {
         var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = Columns };
         foreach (var i in items)
@@ -154,7 +167,9 @@ internal sealed class StartFlyout : FlyoutBase
             var name = Label(i.Name, 12, "Fg");
             name.TextAlignment = TextAlignment.Center; name.Margin = new Thickness(4, 8, 4, 0);
             var icon = Icon(i, 40); icon.HorizontalAlignment = HorizontalAlignment.Center;
-            grid.Children.Add(Cell(i, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { icon, name } }, 88));
+            var cell = Cell(i, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { icon, name } }, TileHeight);
+            if (movable) cell.MouseLeftButtonDown += (_, e) => Press(grid, cell, e);
+            grid.Children.Add(cell);
         }
         return grid;
     }
@@ -184,13 +199,94 @@ internal sealed class StartFlyout : FlyoutBase
             var at = System.Windows.Forms.Cursor.Position;
             if (at == _mouse) return;
             _mouse = at;
+            if (_drag != null && DragMove()) return;
             int n = _nav.FindIndex(x => x.Cell == b); 
             _moved = true;
             if (n != _selected) Select(n, scroll: false);
         };
-        b.MouseLeftButtonUp += (_, _) => Start(item, admin: false);
+        // Ein Klick beginnt und endet auf derselben Kachel. Sonst startete nach Esc beim Ziehen, was beim Loslassen darunterliegt.
+        b.MouseLeftButtonDown += (_, _) => _pressed = b;
+        b.MouseLeftButtonUp += (_, _) =>
+        {
+            bool click = _pressed == b;
+            _pressed = null;
+            if (!EndDrag(keep: true) && click) Start(item, admin: false);
+        };
+        b.LostMouseCapture += (_, _) => EndDrag(keep: false);
         b.MouseRightButtonUp += (_, e) => { e.Handled = true; Menu(item); };
         return b;
+    }
+
+    // ---------- Angeheftetes anordnen ----------
+    // Die Kacheln bleiben beim Ziehen an ihrem Platz im Raster und werden nur verschoben gezeichnet:
+    // Umhängen nähme der gezogenen Kachel die Maus weg.
+    private sealed class Drag
+    {
+        public required System.Windows.Controls.Primitives.UniformGrid Grid;
+        public required List<Border> Order;   // Kacheln in der Reihenfolge, die beim Loslassen gilt
+        public required Border Cell;
+        public required Point From;           // Maus beim Drücken
+        public bool Moving;
+    }
+    private Drag? _drag;
+    private Border? _pressed;
+
+    private void Press(System.Windows.Controls.Primitives.UniformGrid grid, Border cell, MouseButtonEventArgs e)
+    {
+        if (grid.Children.Count < 2) return;
+        _drag = new Drag { Grid = grid, Order = grid.Children.Cast<Border>().ToList(), Cell = cell, From = e.GetPosition(grid) };
+        cell.CaptureMouse();
+    }
+
+    /// <returns>Wird gezogen? (sonst ist es noch ein Klick)</returns>
+    private bool DragMove()
+    {
+        var d = _drag!;
+        var by = Mouse.GetPosition(d.Grid) - d.From;
+        if (!d.Moving)
+        {
+            if (Math.Abs(by.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(by.Y) < SystemParameters.MinimumVerticalDragDistance) return false;
+            d.Moving = true;
+            Select(-1);
+            d.Cell.Background = Theme.Get("Hover");
+            d.Cell.Opacity = 0.85;
+            Panel.SetZIndex(d.Cell, 1);
+        }
+        int home = d.Grid.Children.IndexOf(d.Cell);
+        double width = d.Grid.ActualWidth / Columns;
+        var at = StartPins.Place(home, Columns, width, TileHeight) + by;
+        Shift(d.Cell, by, animate: false);
+        int slot = StartPins.Slot(at.X + width / 2, at.Y + TileHeight / 2, Columns, width, TileHeight, d.Order.Count);
+        if (slot == d.Order.IndexOf(d.Cell)) return true;
+        StartPins.Move(d.Order, d.Order.IndexOf(d.Cell), slot);
+        for (int i = 0; i < d.Order.Count; i++)
+            if (d.Order[i] != d.Cell)
+                Shift(d.Order[i], StartPins.Place(i, Columns, width, TileHeight) - StartPins.Place(d.Grid.Children.IndexOf(d.Order[i]), Columns, width, TileHeight), animate: true);
+        return true;
+    }
+
+    private static void Shift(Border cell, Vector by, bool animate)
+    {
+        if (cell.RenderTransform is not TranslateTransform { IsFrozen: false } t) cell.RenderTransform = t = new TranslateTransform();
+        if (!animate) { (t.X, t.Y) = (by.X, by.Y); return; }
+        var time = TimeSpan.FromMilliseconds(160);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        t.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(by.X, time) { EasingFunction = ease });
+        t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(by.Y, time) { EasingFunction = ease });
+    }
+
+    /// <param name="keep">false: abgebrochen, alles springt zurück.</param>
+    /// <returns>Wurde gezogen? Dann ist das Loslassen kein Klick.</returns>
+    private bool EndDrag(bool keep)
+    {
+        if (_drag is not { } d) return false;
+        _drag = null; // vor dem Loslassen: LostMouseCapture kommt sofort
+        d.Cell.ReleaseMouseCapture();
+        if (!d.Moving) return false;
+        var before = d.Grid.Children.Cast<Border>();
+        if (keep && !d.Order.SequenceEqual(before)) SavePins(d.Order.Select(c => ((StartItem)c.Tag).Path).ToList());
+        else BuildHome();
+        return true;
     }
 
     // ---------- Trefferliste ----------
@@ -300,6 +396,13 @@ internal sealed class StartFlyout : FlyoutBase
     /// <summary>Ein offenes Menü nimmt keinen Fokus: Esc schließt erst nur das Menü. (Vor der Behandlung in FlyoutBase.)</summary>
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
+        if (_drag is { Moving: true })
+        {
+            // Beim Ziehen bricht Esc nur das Ziehen ab; andere Tasten würden die Kacheln darunter austauschen
+            if (e.Key == Key.Escape) EndDrag(keep: false);
+            e.Handled = true;
+            return;
+        }
         if (SuppressClose)
         {
             ModernMenu.CloseAll();
@@ -376,14 +479,14 @@ internal sealed class StartFlyout : FlyoutBase
         if (i.Kind == StartItem.Kinds.App)
         {
             m.Add(MenuEntry.Separator);
-            bool pinned = Pinned().Any(p => p.Path == i.Path);
+            var pins = Pinned().Select(p => p.Path).ToList();
+            bool pinned = pins.Contains(i.Path);
+            if (pins.IndexOf(i.Path) > 0)
+                m.Add(new(L.T("Ganz nach vorn"), "\uE74A", () => { StartPins.Move(pins, pins.IndexOf(i.Path), 0); SavePins(pins); }));
             m.Add(new(pinned ? L.T("Von Start lösen") : L.T("An Start anheften"), pinned ? "\uE77A" : "\uE718", () =>
             {
-                var list = Pinned().Select(p => p.Path).ToList();
-                if (!list.Remove(i.Path)) list.Add(i.Path);
-                App.Config.StartPins = list;
-                App.Config.Save();
-                BuildHome();
+                if (!pins.Remove(i.Path)) pins.Add(i.Path);
+                SavePins(pins);
             }));
             if (!i.Path.Contains("://")) m.Add(new(L.T("An Taskleiste anheften"), "\uE840", () => _pinToDock(i.Path)));
             m.Add(MenuEntry.Separator);
@@ -471,6 +574,27 @@ internal sealed class StartFlyout : FlyoutBase
         var t = new TextBlock { Text = text, FontSize = size, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         t.SetResourceReference(TextBlock.ForegroundProperty, brush);
         return t;
+    }
+}
+
+/// <summary>Rechnen im Raster des Angehefteten.</summary>
+internal static class StartPins
+{
+    /// <summary>Linke obere Ecke des Platzes.</summary>
+    public static Point Place(int index, int columns, double width, double height) => new(index % columns * width, index / columns * height);
+
+    /// <summary>Platz unter dem Punkt; außerhalb der nächstgelegene.</summary>
+    public static int Slot(double x, double y, int columns, double width, double height, int count)
+    {
+        int column = (int)Math.Clamp(Math.Floor(x / width), 0, columns - 1), row = (int)Math.Clamp(Math.Floor(y / height), 0, (count - 1) / columns);
+        return Math.Min(row * columns + column, count - 1);
+    }
+
+    public static void Move<T>(List<T> list, int from, int to)
+    {
+        var item = list[from];
+        list.RemoveAt(from);
+        list.Insert(to, item);
     }
 }
 
