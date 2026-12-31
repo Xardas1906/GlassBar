@@ -712,10 +712,7 @@ public static class JumpList
                 string? cmd;
                 try { cmd = ReadString(store, PKEY_AppUserModel_RelaunchCommand); }
                 finally { Release(store); }
-                cmd = cmd?.Trim();
-                if (cmd is { Length: > 2 } && cmd[0] == '"' && cmd.IndexOf('"', 1) == cmd.Length - 1) cmd = cmd[1..^1];
-                if (cmd != null && cmd.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !cmd.Contains('"') && File.Exists(cmd))
-                    exe = cmd;
+                if (RelaunchPath(cmd) is { } path && File.Exists(path)) exe = path;
             }
         }
         catch { }
@@ -725,6 +722,19 @@ public static class JumpList
 
         static string? Differs(string? exe, string? windowExe) =>
             exe != null && !string.Equals(exe, windowExe, StringComparison.OrdinalIgnoreCase) ? exe : null;
+    }
+
+    /// <summary>
+    /// Reiner Programmpfad aus dem Startbefehl eines Fensters, sonst null. League of Legends schreibt ihn mit „/“;
+    /// damit kommt die Windows-Shell nicht zurecht (nur ein Platzhalter statt des Symbols).
+    /// </summary>
+    internal static string? RelaunchPath(string? cmd)
+    {
+        cmd = cmd?.Trim();
+        if (cmd is { Length: > 2 } && cmd[0] == '"' && cmd.IndexOf('"', 1) == cmd.Length - 1) cmd = cmd[1..^1];
+        if (cmd == null || cmd.Contains('"') || !cmd.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !Path.IsPathFullyQualified(cmd)) return null;
+        try { return Path.GetFullPath(cmd); }
+        catch { return null; }
     }
 
     private static string? FileProperty(string path)

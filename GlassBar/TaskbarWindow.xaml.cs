@@ -775,6 +775,12 @@ public partial class TaskbarWindow : Window
     }
 
     /// <summary>Dock auf dem Bildschirm dieses Fensters.</summary>
+    private static TaskbarWindow? DockUnderMouse()
+    {
+        string name = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).DeviceName;
+        return App.Instance.Docks.FirstOrDefault(d => d.ScreenName == name);
+    }
+
     private static TaskbarWindow? DockOf(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero) return null;
@@ -893,9 +899,12 @@ public partial class TaskbarWindow : Window
         if (Sound.Master is not { } now) return;
         _volume ??= new VolumeFlyout();
         _volume.Update(now.Volume, now.Muted);
-        var dock = DockOf(GetForegroundWindow()) ?? this;
+        // Dort, wo die Maus ist – auch wenn die Anzeige noch auf einem anderen Bildschirm steht
+        var dock = DockUnderMouse() ?? this;
+        bool shown = _volume.IsVisible;
         _volume.BottomCenter = dock.AboveDock;
-        if (!_volume.IsVisible) { _volume.ShowAt(Root); _volume.ApplyGlass(); }
+        _volume.ShowAt(dock.Root);
+        if (!shown) _volume.ApplyGlass();
     }
 
     // ---------- Alt+Tab ----------
@@ -988,8 +997,7 @@ public partial class TaskbarWindow : Window
     /// <summary>Neue Meldung über dem Dock auf dem Bildschirm mit der Maus.</summary>
     internal static void ShowToast(ToastText t, System.Windows.Media.ImageSource? icon)
     {
-        string at = System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).DeviceName;
-        var dock = App.Instance.Docks.FirstOrDefault(d => d.ScreenName == at) ?? App.Instance.Bar;
+        var dock = DockUnderMouse() ?? App.Instance.Bar;
         // In Spielen und Videos und bei offenem Win+N steht die Meldung nur dort
         if (dock == null || dock.InFullScreen || (_panel != null && _panelKey == 'N')) return;
         // Liegt an dieser Stelle schon ein Fenster, warten die Karten

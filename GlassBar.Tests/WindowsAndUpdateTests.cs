@@ -55,4 +55,14 @@ public class WindowsAndUpdateTests
         Assert.Equal("a\nb\nc", ClipboardFlyout.Shorten("  a\r\n\r\n b \n c\n d"));
         Assert.Equal(301, ClipboardFlyout.Shorten(new string('x', 5000)).Length);
     }
+
+    [Theory]
+    [InlineData("C:/Riot Games/League of Legends/LeagueClient.exe", @"C:\Riot Games\League of Legends\LeagueClient.exe")]
+    [InlineData("\"C:\\Program Files (x86)\\Steam\\steam.exe\"", @"C:\Program Files (x86)\Steam\steam.exe")]
+    [InlineData("\"C:\\a.exe\" --app-id=1", null)]
+    [InlineData("a.exe", null)]
+    [InlineData("C:/a.bat", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void StartbefehlEinesFensters(string? cmd, string? path) => Assert.Equal(path, JumpList.RelaunchPath(cmd));
 }

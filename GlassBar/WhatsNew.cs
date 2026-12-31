@@ -17,6 +17,17 @@ internal static class WhatsNew
     /// <summary>Neueste zuerst. Kurz halten: das, was man sonst nicht entdeckt.</summary>
     private static readonly Note[] Notes =
     {
+        new("1.7.3",
+            new[]
+            {
+                "Lautstärkeanzeige: Sie erscheint jetzt auf dem Bildschirm, auf dem die Maus ist.",
+                "Dock: Der Hinweis über dem Lautstärkesymbol ist wieder lesbar, und League of Legends zeigt sein richtiges Symbol.",
+            },
+            new[]
+            {
+                "Volume display: it now appears on the screen the mouse is on.",
+                "Dock: the tooltip of the volume icon is readable again, and League of Legends shows its proper icon.",
+            }),
         new("1.7.2",
             new[]
             {

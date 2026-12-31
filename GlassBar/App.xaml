@@ -127,7 +127,9 @@
                     <ControlTemplate TargetType="ToolTip">
                         <Border Background="{DynamicResource MenuBg}" BorderBrush="{DynamicResource MenuBorder}" BorderThickness="1"
                                 CornerRadius="6" Padding="9,6">
-                            <ContentPresenter TextElement.Foreground="{DynamicResource Fg}" TextElement.FontSize="12"/>
+                            <!-- Schrift ausdrücklich: Über einem Symbol erbt der Hinweis sonst die Symbolschrift und zeigt nur Kästchen -->
+                            <ContentPresenter TextElement.Foreground="{DynamicResource Fg}" TextElement.FontSize="12" TextElement.FontWeight="Normal"
+                                              TextElement.FontFamily="{DynamicResource {x:Static SystemFonts.MessageFontFamilyKey}}"/>
                         </Border>
                     </ControlTemplate>
                 </Setter.Value>
